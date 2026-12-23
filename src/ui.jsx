@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Volume2, VolumeX } from 'lucide-react'
+import { Check, ChevronLeft, Menu, Volume2, VolumeX } from 'lucide-react'
 
 export function IconButton({ label, onClick, children, showLabel = false }) {
   return (
@@ -18,30 +18,41 @@ export function IconButton({ label, onClick, children, showLabel = false }) {
 export function BrandName({ light = false, compact = false }) {
   return (
     <span className={`captr-brand${light ? ' light' : ''}${compact ? ' compact' : ''}`} aria-label="CAPTR by LbH">
-      <span className="captr-brand-name" aria-hidden="true">CAPTR</span>
+      <img className="captr-logo" src="/brand/captr-logo.png" alt="CAPTR" />
       <span className="captr-brand-by" aria-hidden="true">by LbH</span>
     </span>
   )
 }
 
-export function TopBar({ title, onBack, onListen, listening, right }) {
-  const showTitle = title && title !== 'CAPTR'
+export function TopBar({ title, onBack, onListen, listening, right, onMenu }) {
+  const showMenu = Boolean(onMenu) && !onBack
+  const homeTitle = !title || title === 'CAPTR' || title === 'My group' || title === 'Field officer' || title === 'CAPTR administration'
+  const showBrand = Boolean(title) && !onBack && homeTitle
   return (
-    <header className="topbar">
-      {onBack ? (
-        <IconButton label="Back" onClick={onBack} showLabel>
-          <ChevronLeft size={26} aria-hidden="true" />
-        </IconButton>
-      ) : (
-        <BrandName compact />
-      )}
-      {showTitle || onBack ? <div className="topbar-title">{title}</div> : <div className="topbar-title" />}
-      {right}
-      {onListen && (
-        <IconButton label={listening ? 'Stop reading' : 'Listen'} onClick={onListen} showLabel>
-          {listening ? <VolumeX size={24} aria-hidden="true" /> : <Volume2 size={24} aria-hidden="true" />}
-        </IconButton>
-      )}
+    <header className={`topbar${onBack ? ' topbar-flow' : ''}`}>
+      <div className="topbar-start">
+        {showMenu && (
+          <IconButton label="Menu" onClick={onMenu}>
+            <Menu size={25} aria-hidden="true" />
+          </IconButton>
+        )}
+        {onBack && (
+          <IconButton label="Back" onClick={onBack}>
+            <ChevronLeft size={26} aria-hidden="true" />
+          </IconButton>
+        )}
+      </div>
+      <div className="topbar-center">
+        {showBrand ? <BrandName compact /> : <p className="topbar-heading">{title}</p>}
+      </div>
+      <div className="topbar-end">
+        {right}
+        {onListen && (
+          <IconButton label={listening ? 'Stop reading' : 'Listen'} onClick={onListen}>
+            {listening ? <VolumeX size={24} aria-hidden="true" /> : <Volume2 size={24} aria-hidden="true" />}
+          </IconButton>
+        )}
+      </div>
     </header>
   )
 }
