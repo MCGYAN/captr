@@ -1976,8 +1976,8 @@ h1.question,
 .chat-hello {
   margin: 0 0 6px;
   color: var(--muted);
-  font-size: 18px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 550;
 }
 
 .chat-intro .question {
@@ -3666,6 +3666,152 @@ h1.question {
   * {
     transition: none !important;
   }
+}
+
+/* Keep the readable scale consistent on signed-in pages */
+.app-main {
+  font-size: 16px;
+}
+
+.app-main:not(.auth-main) .field label {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.app-main:not(.auth-main) .input,
+.app-main:not(.auth-main) textarea.input {
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.app-main:not(.auth-main) .hint,
+.app-main:not(.auth-main) .error,
+.app-main:not(.auth-main) .empty,
+.app-main:not(.auth-main) .review-list li,
+.app-main:not(.auth-main) .meeting-notes,
+.app-main:not(.auth-main) .meeting-points,
+.app-main:not(.auth-main) .day-legend {
+  font-size: 16px;
+}
+
+.app-main:not(.auth-main) .key {
+  min-height: 56px;
+  border-radius: 12px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.app-main:not(.auth-main) .amount-display {
+  min-height: 76px;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.app-main:not(.auth-main) .amount-display span {
+  font-size: 17px;
+  font-weight: 550;
+}
+
+.greeting {
+  font-size: 22px;
+  font-weight: 550;
+}
+
+.record {
+  min-height: 72px;
+  padding: 12px 14px;
+}
+
+.record-amount {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.side-menu-new {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.card strong,
+.photo-guide strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.summary-box strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.summary-box.figure strong {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.summary-box strong.wallet-amount,
+.summary-box.figure strong.wallet-amount {
+  font-size: 34px;
+}
+
+.tile {
+  min-height: 88px;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 12px;
+}
+
+.tile small {
+  font-size: 14px;
+}
+
+.admin-page-head h1 {
+  font-size: 22px;
+  font-weight: 550;
+}
+
+.admin-panel h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.admin-card strong {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.admin-attention strong {
+  font-size: 20px;
+}
+
+.app-main.large-text:not(.auth-main) .field label,
+.app-main.large-text:not(.auth-main) .hint,
+.app-main.large-text:not(.auth-main) .review-list li,
+.app-main.large-text:not(.auth-main) .empty {
+  font-size: 18px;
+}
+
+.app-main.large-text:not(.auth-main) .input,
+.app-main.large-text:not(.auth-main) textarea.input,
+.app-main.large-text:not(.auth-main) .key {
+  font-size: 20px;
+}
+
+.app-main.large-text:not(.auth-main) .amount-display,
+.app-main.large-text .summary-box strong.wallet-amount {
+  font-size: 38px;
+}
+
+.app-main.large-text .summary-box strong {
+  font-size: 19px;
+}
+
+.app-main.large-text .summary-box.figure strong {
+  font-size: 30px;
 }
 
 html.theme-light {

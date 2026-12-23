@@ -1479,7 +1479,7 @@ export default function App() {
                 <p className="lead">{formatDate(meeting.date)} · {meeting.duration}</p>
                 <div className="card">
                   <strong>Words from the meeting</strong>
-                  <p style={{ fontSize: 18, lineHeight: 1.5 }}>{meeting.notes}</p>
+                  <p>{meeting.notes}</p>
                 </div>
                 <div className="card" style={{ marginTop: 12 }}>
                   <strong>Main points</strong>
@@ -1596,7 +1596,7 @@ export default function App() {
           <Flow title={typeTitle(draft.type)} onBack={back} listening={listening} onListen={listen} listenText={`How many did you record for ${draft.item}?`}>
             <h1 className="question">How many {draft.item ? draft.item.toLowerCase() : ''}?</h1>
             <p className="lead">Enter the number, then choose the unit.</p>
-            <div className="amount-display" aria-live="polite">{draft.quantity || '0'} <span style={{ fontSize: 22, marginLeft: 8 }}>{draft.unit || 'bags'}</span></div>
+            <div className="amount-display" aria-live="polite">{draft.quantity || '0'} <span style={{ marginLeft: 8 }}>{draft.unit || 'bags'}</span></div>
             <div className="chips" style={{ marginBottom: 14 }}>
               {['bags', 'baskets', 'bowls', 'pieces'].map((unit) => (
                 <button key={unit} type="button" className="chip" aria-pressed={(draft.unit || 'bags') === unit} onClick={() => setDraft({ ...draft, unit })}>
@@ -1942,11 +1942,11 @@ export default function App() {
             <h1 className="question">My business</h1>
             <p className="lead">These totals come from the records you saved.</p>
             <div className="stack">
-              <div className="summary-box"><span>Money received from sales that were paid</span><strong>{money(totals.received)}</strong></div>
-              <div className="summary-box"><span>Money spent</span><strong>{money(totals.spent)}</strong></div>
-              <div className="summary-box"><span>Money people still owe me</span><strong>{money(totals.owed)}</strong></div>
-              <div className="summary-box"><span>Money left after spending</span><strong>{money(totals.received - totals.spent)}</strong></div>
-              <div className="summary-box"><span>Records saved</span><strong>{data.records.length}</strong></div>
+              <div className="summary-box figure"><span>Money received from sales that were paid</span><strong>{money(totals.received)}</strong></div>
+              <div className="summary-box figure"><span>Money spent</span><strong>{money(totals.spent)}</strong></div>
+              <div className="summary-box figure"><span>Money people still owe me</span><strong>{money(totals.owed)}</strong></div>
+              <div className="summary-box figure"><span>Money left after spending</span><strong>{money(totals.received - totals.spent)}</strong></div>
+              <div className="summary-box figure"><span>Records saved</span><strong>{data.records.length}</strong></div>
             </div>
             <div style={{ marginTop: 14 }}>
               <Notice icon={FileText} title="About these totals">
@@ -2139,7 +2139,7 @@ export default function App() {
                 </Notice>
                 <div className="photo-guide">
                   <Camera size={48} aria-hidden="true" />
-                  <strong style={{ fontSize: 20 }}>{draft.cardTaken || data.profile.identity ? 'Check the photo of your Ghana Card' : 'Photo of your Ghana Card'}</strong>
+                  <strong>{draft.cardTaken || data.profile.identity ? 'Check the photo of your Ghana Card' : 'Photo of your Ghana Card'}</strong>
                   <span>{draft.cardTaken ? 'Are all four corners visible and is the text clear?' : 'Place the card flat, in good light, with all four corners visible.'}</span>
                 </div>
               </div>
@@ -2180,7 +2180,7 @@ export default function App() {
             <p className="lead">Some partners ask for a photo. You can add it later.</p>
             <div className="photo-guide">
               <div className="face-oval" aria-hidden="true" />
-              <strong style={{ fontSize: 20 }}>{data.profile.photo ? 'Photo added' : 'Keep your face inside the oval'}</strong>
+              <strong>{data.profile.photo ? 'Photo added' : 'Keep your face inside the oval'}</strong>
             </div>
             <div className="stack" style={{ marginTop: 14 }}>
               <Notice icon={Camera} title="For a clear photo">Face the light. Look at the camera. Remove anything that covers your face. Check the photo before you save it.</Notice>
@@ -2426,9 +2426,9 @@ export default function App() {
         return (
           <Flow title={group ? 'Group savings' : 'Individual savings'} onBack={back} listening={listening} onListen={listen} listenText={`${group ? 'Group savings. Your contribution is' : 'Individual savings. Your savings are'} ${money(balance)}.`}>
             <h1 className="question">{group ? 'Group savings' : 'Individual savings'}</h1>
-            <div className="summary-box">
+            <div className="summary-box figure">
               <span>{group ? 'Your contribution to group savings' : 'Your confirmed savings'}</span>
-              <strong style={{ fontSize: 34 }}>{money(balance)}</strong>
+              <strong className="wallet-amount">{money(balance)}</strong>
               {group && <span>{data.membership === 'member' ? 'Afram Plains Farmers Group.' : 'Sample group contribution.'} Other members’ personal balances are not shown.</span>}
             </div>
             {!group && (
@@ -2977,7 +2977,7 @@ export default function App() {
             ) : (
               <div className="stack">
                 {stockRows.map((row) => (
-                  <div className="summary-box" key={row.item}>
+                  <div className={`summary-box${row.incomplete ? '' : ' figure'}`} key={row.item}>
                     <span>{row.item}</span>
                     <strong>{row.incomplete ? 'Not complete yet' : `${row.left} ${row.unit || ''}`.trim()}</strong>
                     <span>{row.incomplete ? 'Sales are recorded, but what came in is missing.' : `In: ${row.inQty} · Sold: ${row.outQty}`}</span>
@@ -3088,7 +3088,7 @@ export default function App() {
         return (
           <Flow title="Lesson" onBack={back} listening={listening} onListen={listen} listenText={lessonText(draft.lesson)}>
             <h1 className="question">{draft.lessonTitle}</h1>
-            <div className="card" style={{ fontSize: 19, lineHeight: 1.5 }}>{lessonText(draft.lesson)}</div>
+            <div className="card">{lessonText(draft.lesson)}</div>
             <h2 className="section-title">Check what you learned</h2>
             <p className="lead">{draft.lesson === 'l2' ? 'Can you mark a sale as paid later?' : draft.lesson === 'l3' ? 'Is joining a cooperative your choice?' : 'Where do you start to record a sale?'}</p>
             <div className="stack">
@@ -3305,7 +3305,7 @@ export default function App() {
             <div className="stack">
               {data.joinRequests.map((item) => (
                 <div className="card" key={item.id}>
-                  <strong style={{ fontSize: 20 }}>{item.name}</strong>
+                  <strong>{item.name}</strong>
                   <p className="hint">{item.status === 'waiting' ? 'Wants to join' : item.status === 'accepted' ? 'Accepted as a member' : 'Request declined'}</p>
                   {item.status === 'waiting' && (
                     <div className="grid-2">
@@ -3333,7 +3333,7 @@ export default function App() {
                 id="announce"
                 className="input"
                 rows={5}
-                style={{ minHeight: 140, fontSize: 19 }}
+                style={{ minHeight: 140 }}
                 value={draft.announce || ''}
                 placeholder={screen === 'leaderAnnounce' ? 'For example, Fertilizer is available for group purchase.' : 'For example, Saturday at 9 in the morning, at the community center.'}
                 onChange={(e) => setDraft({ ...draft, announce: e.target.value })}
@@ -3378,8 +3378,8 @@ export default function App() {
           <Flow title="Group money" onBack={back} listening={listening} onListen={listen} listenText="Group money. See group savings and how many members paid dues. Personal balances stay private.">
             <h1 className="question">Group money</h1>
             <div className="summary-grid">
-              <div className="summary-box"><span>Group savings</span><strong>{money(2400)}</strong></div>
-              <div className="summary-box"><span>Members who paid dues</span><strong>96 of 120</strong></div>
+              <div className="summary-box figure"><span>Group savings</span><strong>{money(2400)}</strong></div>
+              <div className="summary-box figure"><span>Members who paid dues</span><strong>96 of 120</strong></div>
             </div>
             <div style={{ marginTop: 14 }}>
               <Notice icon={Lock} title="Personal balances stay private">
@@ -3395,12 +3395,12 @@ export default function App() {
             <h1 className="greeting">Welcome, Kwame</h1>
             <p className="lead">Your assigned groups and people</p>
             <div className="summary-grid">
-              <div className="summary-box"><span>Assigned groups</span><strong>4</strong></div>
-              <div className="summary-box"><span>People who need help</span><strong>{2 + data.helpRequests.length}</strong></div>
+              <div className="summary-box figure"><span>Assigned groups</span><strong>4</strong></div>
+              <div className="summary-box figure"><span>People who need help</span><strong>{2 + data.helpRequests.length}</strong></div>
             </div>
             <h2 className="section-title">Next visit</h2>
             <div className="card">
-              <strong style={{ fontSize: 19 }}>Afram Plains Farmers Group</strong>
+              <strong>Afram Plains Farmers Group</strong>
               <p className="hint">{formatDate(todayISO(3))} · Training on keeping records</p>
             </div>
             <h2 className="section-title">People who asked for help</h2>
@@ -3482,16 +3482,16 @@ export default function App() {
             <h1 className="greeting">CAPTR overview</h1>
             <p className="lead">Programme activity for LbH staff</p>
             <div className="summary-grid">
-              <div className="summary-box"><span>People signed up</span><strong>1,248</strong></div>
-              <div className="summary-box"><span>Saved a first record</span><strong>936</strong></div>
-              <div className="summary-box"><span>Active groups</span><strong>42</strong></div>
-              <div className="summary-box"><span>Leader requests</span><strong>{data.leaderApplications.filter((item) => item.status === 'waiting').length}</strong></div>
+              <div className="summary-box figure"><span>People signed up</span><strong>1,248</strong></div>
+              <div className="summary-box figure"><span>Saved a first record</span><strong>936</strong></div>
+              <div className="summary-box figure"><span>Active groups</span><strong>42</strong></div>
+              <div className="summary-box figure"><span>Leader requests</span><strong>{data.leaderApplications.filter((item) => item.status === 'waiting').length}</strong></div>
             </div>
             <h2 className="section-title">Leader applications</h2>
             <div className="stack">
               {data.leaderApplications.map((item) => (
                 <div className="card" key={item.id}>
-                  <strong style={{ fontSize: 20 }}>{item.group}</strong>
+                  <strong>{item.group}</strong>
                   <p className="hint">{item.name} · {item.area}</p>
                   <p><span className={`tag ${item.status === 'approved' ? 'saved' : item.status === 'waiting' || item.status === 'more' ? 'wait' : 'owed'}`}>
                     {item.status === 'waiting' ? 'Waiting for review' : item.status === 'approved' ? 'Approved' : item.status === 'rejected' ? 'Not approved' : 'More information requested'}
@@ -3524,12 +3524,12 @@ export default function App() {
             </ul>
             <h2 className="section-title">Records waiting to be sent</h2>
             <div className="card">
-              <strong style={{ fontSize: 22 }}>18</strong>
+              <strong>18</strong>
               <p className="hint">Records that users allowed to share, waiting for internet.</p>
             </div>
             <h2 className="section-title">Records that need review</h2>
             <div className="card">
-              <strong style={{ fontSize: 19 }}>6 records with unusual amounts</strong>
+              <strong>6 records with unusual amounts</strong>
               <p className="hint">The user was asked to check each number. These records are kept for review.</p>
             </div>
             <h2 className="section-title">Field teams</h2>
@@ -3540,12 +3540,12 @@ export default function App() {
             </ul>
             <h2 className="section-title">Support requests</h2>
             <div className="card">
-              <strong style={{ fontSize: 22 }}>{5 + data.helpRequests.length}</strong>
+              <strong>{5 + data.helpRequests.length}</strong>
               <p className="hint">Requests for help that are still open.</p>
             </div>
             <h2 className="section-title">Training progress</h2>
             <div className="card">
-              <strong style={{ fontSize: 19 }}>28 of 42 groups completed record keeping training</strong>
+              <strong>28 of 42 groups completed record keeping training</strong>
             </div>
             <h2 className="section-title">Recent decisions</h2>
             <ul className="review-list">
@@ -3586,8 +3586,8 @@ export default function App() {
             <h1 className="question">Invite someone</h1>
             <p className="lead">Share this invitation with someone you trust. They decide whether to create an account.</p>
             <div className="card">
-              <strong style={{ fontSize: 20 }}>Invitation from {data.profileDetails.fullName}</strong>
-              <p style={{ fontSize: 18, lineHeight: 1.5 }}>Keep your business records in one simple place with CAPTR.</p>
+              <strong>Invitation from {data.profileDetails.fullName}</strong>
+              <p>Keep your business records in one simple place with CAPTR.</p>
               <p className="hint">Invitation code: AMA24</p>
             </div>
             <div className="actions">
@@ -3654,18 +3654,18 @@ export default function App() {
             <h1 className="question">Group training</h1>
             <div className="stack">
               <div className="card">
-                <strong style={{ fontSize: 20 }}>Keeping business records</strong>
+                <strong>Keeping business records</strong>
                 <p className="hint">Saturday at the community center</p>
                 <p><span className="tag wait">Planned</span></p>
               </div>
               <div className="card">
-                <strong style={{ fontSize: 20 }}>Group progress</strong>
+                <strong>Group progress</strong>
                 <p className="hint">74 of 120 members have saved a first record.</p>
                 <div className="progress-track"><div className="progress-fill" style={{ width: '62%' }} /></div>
                 <p className="hint">Progress is based on taking part, not on sales or wealth.</p>
               </div>
               <div className="card">
-                <strong style={{ fontSize: 20 }}>Group needs shared by members</strong>
+                <strong>Group needs shared by members</strong>
                 <p className="hint">{data.groupNeedShared ? data.groupNeed : 'Fertilizer for the next season'}</p>
                 <p className="hint">Only needs that members chose to share are shown.</p>
               </div>
@@ -3751,13 +3751,13 @@ export default function App() {
             <div className="stack">
               {(data.visitNotes || []).length === 0 && (
                 <div className="card">
-                  <strong style={{ fontSize: 19 }}>Ama Mensah</strong>
+                  <strong>Ama Mensah</strong>
                   <p className="hint">{formatDate(todayISO(-7))} · Showed how to record a sale · Completed on her own</p>
                 </div>
               )}
               {(data.visitNotes || []).map((note) => (
                 <div className="card" key={note.id}>
-                  <strong style={{ fontSize: 19 }}>{note.name}</strong>
+                  <strong>{note.name}</strong>
                   <p className="hint">{formatDate(note.date)} · {note.outcome}</p>
                   <span className={`tag ${note.synced ? 'saved' : 'wait'}`}>{note.synced ? 'Sent' : 'Waiting for internet'}</span>
                 </div>
@@ -3840,7 +3840,7 @@ export default function App() {
                 const done = (data.leaderSupportDone || []).includes(id)
                 return (
                   <div className="card" key={id}>
-                    <strong style={{ fontSize: 20 }}>{name}</strong>
+                    <strong>{name}</strong>
                     <p className="hint">{topic}</p>
                     <span className={`tag ${done ? 'saved' : 'wait'}`}>{done ? 'Help given' : 'Needs help'}</span>
                     {!done && (
@@ -3860,14 +3860,14 @@ export default function App() {
           <Flow title="Training log" onBack={back} listening={listening} onListen={listen} listenText="Training log. Record the training you delivered.">
             <h1 className="question">Training log</h1>
             <div className="card">
-              <strong style={{ fontSize: 20 }}>Afram Plains Farmers Group</strong>
+              <strong>Afram Plains Farmers Group</strong>
               <p className="hint">{formatDate(todayISO(3))} · Training on keeping records</p>
               <span className={`tag ${data.trainingDone ? 'saved' : 'wait'}`}>{data.trainingDone ? 'Training delivered' : 'Planned'}</span>
             </div>
             <div className="stack" style={{ marginTop: 14 }}>
               {(data.trainingLog || []).map((item) => (
                 <div className="card" key={item.id}>
-                  <strong style={{ fontSize: 19 }}>{item.topic}</strong>
+                  <strong>{item.topic}</strong>
                   <p className="hint">{formatDate(item.date)} · {item.outcome}</p>
                   <span className={`tag ${item.synced ? 'saved' : 'wait'}`}>{item.synced ? 'Sent' : 'Waiting for internet'}</span>
                 </div>
@@ -4224,7 +4224,7 @@ function MemberGroup({ data, update, go }) {
   return (
     <>
       <div className="card">
-        <strong style={{ fontSize: 22 }}>Afram Plains Farmers Group</strong>
+        <strong>Afram Plains Farmers Group</strong>
         <p className="hint">You are a member</p>
       </div>
       <h2 className="section-title">Message from your group leader</h2>
@@ -4233,7 +4233,7 @@ function MemberGroup({ data, update, go }) {
           <Megaphone size={24} aria-hidden="true" />
           <strong>Group announcement</strong>
         </div>
-        <p style={{ fontSize: 18, lineHeight: 1.45, margin: '0 0 12px' }}>
+        <p style={{ margin: '0 0 12px' }}>
           {data.announcement || 'There will be a group meeting on Saturday at the community center. We will discuss fertilizer purchases for the next season.'}
         </p>
         <p style={{ fontWeight: 750, marginBottom: 8 }}>Can you attend?</p>
