@@ -74,6 +74,15 @@ function openingScreen(state) {
   return 'welcome'
 }
 
+function phoneDigits(value) {
+  return String(value || '').replace(/\D/g, '')
+}
+
+function isFullPhone(value) {
+  const digits = phoneDigits(value)
+  return digits.length >= 9 && digits.length <= 15
+}
+
 const SERVICE_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'finance', label: 'Finance' },
@@ -996,7 +1005,7 @@ export default function App() {
           >
             <span className="step">1 of 3</span>
             <h1 className="question">What is your phone number?</h1>
-            <p className="lead">{screen === 'phone' ? 'You only need your phone number to begin. Your name can be added later.' : 'Enter the phone number you used when you signed up.'}</p>
+            <p className="lead">{screen === 'phone' ? 'You only need your phone number to begin. Your name can be added later.' : 'Enter your full phone number to continue.'}</p>
             <div className="field">
               <label htmlFor="phone">Phone number</label>
               <input
@@ -1013,34 +1022,17 @@ export default function App() {
             <div className="actions">
               <Primary
                 onClick={() => {
-                  const digits = (draft.phone || '').replace(/\D/g, '')
-                  if (digits.length < 9) {
+                  if (!isFullPhone(draft.phone)) {
                     setError('Please enter your full phone number, including all the digits.')
                     return
                   }
-                  if (screen === 'phone') {
-                    if (data.registered) {
-                      setError('This device already has an account. Go back and choose Sign in.')
-                      return
-                    }
-                    if (!data.online) {
-                      setError('Signing up needs internet. Please connect to the internet and try again.')
-                      return
-                    }
+                  if (screen === 'phone' && !data.online) {
+                    setError('Signing up needs internet. Please connect to the internet and try again.')
+                    return
                   }
-                  if (screen === 'unlockPhone') {
-                    if (!data.registered) {
-                      setError('There is no account on this device yet. Go back and choose Sign up.')
-                      return
-                    }
-                    if (digits !== String(data.phone || '').replace(/\D/g, '')) {
-                      setError('This phone number does not match the account on this device. Check the number and try again.')
-                      return
-                    }
-                    if (!data.online) {
-                      setError('Signing in needs internet. Please connect to the internet and try again.')
-                      return
-                    }
+                  if (screen === 'unlockPhone' && !data.online) {
+                    setError('Signing in needs internet. Please connect to the internet and try again.')
+                    return
                   }
                   setDraft({ ...draft, code: '', otpSentAt: Date.now(), returning: screen === 'unlockPhone', authMode: screen === 'unlockPhone' ? 'signin' : 'signup' })
                   go('otp')
@@ -1090,7 +1082,7 @@ export default function App() {
                   }
                   setError('')
                   setPinEntry('')
-                  if (draft.authMode === 'signin' && draft.pinPurpose !== 'reset') go('unlock')
+                  if (draft.authMode === 'signin' && draft.pinPurpose !== 'reset' && (data.pinHash || data.pin)) go('unlock')
                   else go('pinCreate')
                 }}
               >
@@ -3998,7 +3990,7 @@ export default function App() {
         <button type="button" className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
       )}
 
-      <main className={`app-main${data.largeText ? ' large-text' : ''}`} aria-label="CAPTR">
+      <main className={`app-main${data.largeText ? ' large-text' : ''}${['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready', 'businessType'].includes(screen) ? ' auth-main' : ''}`} aria-label="CAPTR">
         {isWelcome && (
           <TopBar title="" listening={listening} onListen={() => listen()} />
         )}
