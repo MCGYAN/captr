@@ -16,11 +16,11 @@ import {
 
 const MENU = [
   ['overview', 'Overview', LayoutDashboard],
-  ['applications', 'Leader applications', ClipboardList],
+  ['applications', 'Leader requests', ClipboardList],
   ['groups', 'Groups', Users],
   ['officers', 'Field officers', UserCheck],
-  ['users', 'Users and onboarding', BarChart3],
-  ['records', 'Records to review', AlertTriangle],
+  ['users', 'People and first steps', BarChart3],
+  ['records', 'Records to check', AlertTriangle],
   ['support', 'Support requests', LifeBuoy],
   ['training', 'Training', GraduationCap],
   ['decisions', 'Recent decisions', History],
@@ -41,10 +41,10 @@ const OFFICERS = [
 
 function statusLabel(status) {
   return {
-    waiting: 'Waiting for review',
-    approved: 'Approved',
-    rejected: 'Not approved',
-    more: 'More information requested',
+    waiting: 'Waiting for a decision',
+    approved: 'Yes',
+    rejected: 'No',
+    more: 'More information needed',
   }[status] || status
 }
 
@@ -133,7 +133,7 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
           <span className="admin-area">Administration</span>
         </div>
         <div className="admin-top-actions">
-          <span className="admin-staff">Signed in: LbH office staff</span>
+          <span className="admin-staff">Logged in: LbH office staff</span>
           <label className="admin-view-label" htmlFor="admin-view">View as</label>
           <select id="admin-view" className="admin-view-select" value="admin" onChange={(event) => changeView(event.target.value)}>
             <option value="owner">Business owner</option>
@@ -161,15 +161,15 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
           <div className="admin-page-head">
             <div>
               <h1>{title}</h1>
-              <p>CAPTR programme operations for LbH staff</p>
+              <p>CAPTR work for LbH staff</p>
             </div>
-            <span className="admin-sample">Sample data for the demonstration</span>
+            <span className="admin-sample">Sample data for this demo</span>
           </div>
 
           {page === 'overview' && (
             <>
               <section className="admin-cards" aria-label="Summary">
-                <button type="button" className="admin-card" onClick={() => openPage('users')}><span>People signed up</span><strong>1,248</strong></button>
+                <button type="button" className="admin-card" onClick={() => openPage('users')}><span>People with an account</span><strong>1,248</strong></button>
                 <button type="button" className="admin-card" onClick={() => openPage('users')}><span>Saved a first record</span><strong>936</strong></button>
                 <button type="button" className="admin-card" onClick={() => openPage('groups')}><span>Active groups</span><strong>42</strong></button>
                 <button type="button" className="admin-card" onClick={() => openPage('applications')}><span>Leader requests waiting</span><strong>{waiting}</strong></button>
@@ -179,12 +179,12 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
                 <section className="admin-panel">
                   <h2>How people are using CAPTR</h2>
                   <Bar label="Heard about CAPTR" value={3410} max={3410} />
-                  <Bar label="Signed up" value={1248} max={3410} />
+                  <Bar label="Created an account" value={1248} max={3410} />
                   <Bar label="Saved a first record" value={936} max={3410} />
                   <Bar label="Returned to record again" value={612} max={3410} />
                 </section>
                 <section className="admin-panel">
-                  <h2>Where people signed up from</h2>
+                  <h2>How people joined</h2>
                   <Bar label="Invited by a group" value={540} max={540} />
                   <Bar label="Helped by a field officer" value={418} max={540} />
                   <Bar label="Invited by another user" value={176} max={540} />
@@ -197,7 +197,7 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
                 <div className="admin-attention">
                   <button type="button" onClick={() => openPage('applications')}>
                     <ClipboardList size={24} aria-hidden="true" />
-                    <span><strong>{waiting}</strong> {waiting === 1 ? 'leader request waiting' : 'leader requests waiting'} for review</span>
+                    <span><strong>{waiting}</strong> {waiting === 1 ? 'leader request waiting' : 'leader requests waiting'} for a decision</span>
                   </button>
                   <button type="button" onClick={() => openPage('records')}>
                     <AlertTriangle size={24} aria-hidden="true" />
@@ -220,8 +220,8 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
 
               <section className="admin-panel">
                 <div className="admin-panel-head">
-                  <h2>Leader applications</h2>
-                  <button type="button" className="admin-link" onClick={() => openPage('applications')}>See all leader applications</button>
+                  <h2>Leader requests</h2>
+                  <button type="button" className="admin-link" onClick={() => openPage('applications')}>See all leader requests</button>
                 </div>
                 {applicationTable}
               </section>
@@ -230,8 +230,8 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
 
           {page === 'applications' && (
             <section className="admin-panel">
-              <h2>Leader approval queue</h2>
-              <p className="admin-muted">A field officer checks the group. An authorized LbH reviewer makes the decision. Only an approved leader receives the group tools.</p>
+              <h2>Leader requests waiting</h2>
+              <p className="admin-muted">A field officer checks the group. An LbH staff member makes the decision. Only a leader who is approved gets the group tools.</p>
               {applicationTable}
             </section>
           )}
@@ -288,21 +288,21 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
           {page === 'users' && (
             <div className="admin-columns">
               <section className="admin-panel">
-                <h2>Onboarding progress</h2>
+                <h2>First steps</h2>
                 <Bar label="Heard about CAPTR" value={3410} max={3410} />
-                <Bar label="Signed up" value={1248} max={3410} />
+                <Bar label="Created an account" value={1248} max={3410} />
                 <Bar label="Saved a first record" value={936} max={3410} />
                 <Bar label="Returned to record again" value={612} max={3410} />
-                <Bar label="Looked at a service or opportunity" value={97} max={3410} />
+                <Bar label="Looked at loans or other help" value={97} max={3410} />
               </section>
               <section className="admin-panel">
                 <h2>Where people get stuck</h2>
                 <ul className="admin-list">
-                  <li><span>Stopped during signup</span><strong>184</strong></li>
-                  <li><span>Signed up but no first record yet</span><strong>312</strong></li>
+                  <li><span>Stopped while creating an account</span><strong>184</strong></li>
+                  <li><span>Created an account but no first record yet</span><strong>312</strong></li>
                   <li><span>Saved a first record and did not return</span><strong>324</strong></li>
                 </ul>
-                <h2>Signup source</h2>
+                <h2>How people joined</h2>
                 <Bar label="Invited by a group" value={540} max={540} />
                 <Bar label="Helped by a field officer" value={418} max={540} />
                 <Bar label="Invited by another user" value={176} max={540} />
@@ -314,14 +314,14 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
           {page === 'records' && (
             <div className="admin-columns">
               <section className="admin-panel">
-                <h2>Records that need review</h2>
+                <h2>Records that need a check</h2>
                 <div className="admin-table-wrap">
                   <table className="admin-table">
                     <thead><tr><th>Record</th><th>Reason</th><th>Evidence</th><th>Status</th></tr></thead>
                     <tbody>
-                      <tr><td>Sale of maize</td><td>Unusual amount</td><td>Self-reported</td><td><span className="tag wait">User asked to check</span></td></tr>
-                      <tr><td>Purchase of fertilizer</td><td>Possible duplicate</td><td>Digitally supported</td><td><span className="tag wait">Needs review</span></td></tr>
-                      <tr><td>Sale of tomatoes</td><td>Unusual quantity</td><td>Self-reported</td><td><span className="tag wait">User asked to check</span></td></tr>
+                      <tr><td>Sale of maize</td><td>Unusual amount</td><td>Typed by the person</td><td><span className="tag wait">Person asked to check</span></td></tr>
+                      <tr><td>Purchase of fertilizer</td><td>Possible duplicate</td><td>Text message or receipt</td><td><span className="tag wait">Needs a check</span></td></tr>
+                      <tr><td>Sale of tomatoes</td><td>Unusual quantity</td><td>Typed by the person</td><td><span className="tag wait">Person asked to check</span></td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -378,7 +378,7 @@ export default function AdminDashboard({ data, decideApplication, changeView, re
             <section className="admin-panel">
               <h2>Record of decisions</h2>
               {decided.length === 0 ? (
-                <p className="admin-muted">No decisions yet. Decisions on leader applications will appear here.</p>
+                <p className="admin-muted">No decisions yet. Decisions on leader requests will appear here.</p>
               ) : (
                 <div className="admin-table-wrap">
                   <table className="admin-table">
