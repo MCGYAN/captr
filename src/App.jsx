@@ -373,6 +373,14 @@ function spokenPageText(fallback = '', menuOpen = false) {
     .trim()
 }
 
+function pickSpeechVoice() {
+  const voices = window.speechSynthesis?.getVoices?.() || []
+  return voices.find((voice) => voice.lang === 'en-GH')
+    || voices.find((voice) => voice.lang?.toLowerCase().startsWith('en-gb'))
+    || voices.find((voice) => voice.lang?.toLowerCase().startsWith('en'))
+    || null
+}
+
 function speechChunks(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim()
   if (!clean) return []
@@ -414,6 +422,7 @@ export default function App() {
   const [demoOpen, setDemoOpen] = useState(false)
   const screenRef = useRef(null)
   const listenRun = useRef(0)
+  const utteranceRef = useRef(null)
   const screen = stack[stack.length - 1]
 
   useEffect(() => {
@@ -433,6 +442,7 @@ export default function App() {
     setError('')
     listenRun.current += 1
     window.speechSynthesis?.cancel()
+    utteranceRef.current = null
     setListening(false)
   }, [screen, view])
 
@@ -479,6 +489,7 @@ export default function App() {
     if (listening) {
       listenRun.current += 1
       window.speechSynthesis.cancel()
+      utteranceRef.current = null
       setListening(false)
       return
     }
@@ -489,22 +500,37 @@ export default function App() {
     }
     const chunks = speechChunks(text)
     const run = ++listenRun.current
-    window.speechSynthesis.cancel()
     setListening(true)
     const speakAt = (index) => {
       if (run !== listenRun.current) return
       if (index >= chunks.length) {
+        utteranceRef.current = null
         setListening(false)
         return
       }
       const utterance = new SpeechSynthesisUtterance(chunks[index])
-      utterance.lang = 'en-GB'
+      const voice = pickSpeechVoice()
+      if (voice) utterance.voice = voice
+      utterance.lang = voice?.lang || 'en-US'
       utterance.rate = 0.9
       utterance.onend = () => speakAt(index + 1)
-      utterance.onerror = () => {
-        if (run === listenRun.current) setListening(false)
+      utterance.onerror = (event) => {
+        if (run !== listenRun.current) return
+        if (event.error === 'interrupted' || event.error === 'canceled') return
+        utteranceRef.current = null
+        setListening(false)
+        setToast('Reading aloud could not start. Check the phone volume, then tap Listen again.')
       }
+      utteranceRef.current = utterance
+      window.speechSynthesis.resume()
       window.speechSynthesis.speak(utterance)
+    }
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel()
+      window.setTimeout(() => {
+        if (run === listenRun.current) speakAt(0)
+      }, 80)
+      return
     }
     speakAt(0)
   }
