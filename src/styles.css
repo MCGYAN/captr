@@ -4241,7 +4241,7 @@ html.theme-light .composer-icon.manual {
 }
 
 .brand-hero .promise {
-  max-width: 18em;
+  max-width: 20em;
   margin: 18px 0 8px;
   font-size: 18px;
   font-weight: 560;
@@ -4417,3 +4417,5 @@ html.theme-light .composer-icon.manual {
     margin-top: 32px;
   }
 }
+
+

@@ -1010,8 +1010,7 @@ export default function App() {
             </h1>
             <p className="brand-credit">by LbH</p>
             <div className="brand-gold-line" aria-hidden="true" />
-            <p className="promise">Know what you sold and what you spent.</p>
-            <p className="by">Write it once. See how your business is doing. Your records stay private on this phone.</p>
+            <p className="promise">Know your business, keep your records, and ask for help when you need it.</p>
             <div className="actions">
               <Primary onClick={() => { setDraft({ authMode: 'signup' }); go('phone') }}>Create an account</Primary>
               <Secondary onClick={() => { setDraft({ authMode: 'signin' }); go('unlockPhone') }}>Log in</Secondary>
@@ -3587,7 +3586,7 @@ export default function App() {
             <p className="lead">Share this invitation with someone you trust. They decide whether to create an account.</p>
             <div className="card">
               <strong>Invitation from {data.profileDetails.fullName}</strong>
-              <p>Know what you sold and what you spent, with CAPTR.</p>
+              <p>Know your business, keep your records, and ask for help when you need it.</p>
               <p className="hint">Invitation code: AMA24</p>
             </div>
             <div className="actions">
