@@ -20,7 +20,6 @@ import {
   Handshake,
   Home,
   Landmark,
-  Star,
   ListChecks,
   Lock,
   MapPin,
@@ -46,8 +45,6 @@ import {
   Wifi,
   WifiOff,
   Wrench,
-  Sun,
-  Moon,
 } from 'lucide-react'
 import {
   BrandName,
@@ -63,10 +60,12 @@ import {
   todayISO,
 } from './ui.jsx'
 import AdminDashboard from './AdminDashboard.jsx'
+import { APP_LANGUAGES, LanguageContext, copy, itemLabel, languageName, useLanguage } from './copy.js'
 
 const STORAGE_KEY = 'captr-ui-prototype-v1'
 const DEMO_CODE = '123456'
-const OTP_MINUTES = 5
+const DEMO_PHONE = '0240000000'
+const DEMO_PIN = '2580'
 
 async function hashPin(pin, salt) {
   const bytes = new TextEncoder().encode(`${salt}:${pin}`)
@@ -225,8 +224,9 @@ const initialState = {
   surveyDone: false,
   visitDone: false,
   online: true,
-  largeText: false,
-  lightMode: false,
+  largeText: true,
+  lightMode: true,
+  language: 'English',
   challengeStart: todayISO(-4),
   wallet: {
     individual: 240,
@@ -235,6 +235,7 @@ const initialState = {
     checkedAt: '22 Dec 2026, 8:00 in the morning',
     duesStatus: 'due',
     loanStatus: 'repaying',
+    loanRemaining: 450,
     loanRequest: '',
     history: [
       { id: 'w1', title: 'Money put in', amount: 100, date: todayISO(-2), status: 'Confirmed', kind: 'individual' },
@@ -246,8 +247,96 @@ const initialState = {
   },
 }
 
+function emptyWallet() {
+  return {
+    individual: 0,
+    group: 0,
+    goal: 0,
+    checkedAt: '',
+    duesStatus: 'none',
+    loanStatus: 'none',
+    loanRemaining: 0,
+    loanRequest: '',
+    history: [],
+    receipt: null,
+  }
+}
+
 function walletState(data) {
   return data.wallet || initialState.wallet
+}
+
+function loanLeft(wallet) {
+  if (!wallet || wallet.loanStatus === 'none') return 0
+  if (typeof wallet.loanRemaining === 'number') return wallet.loanRemaining
+  return 450
+}
+
+function freshOwnerState(current, phone, pinHash, pinSalt) {
+  return {
+    ...initialState,
+    lightMode: current.lightMode,
+    largeText: current.largeText,
+    language: current.language || 'English',
+    online: current.online,
+    registered: true,
+    signedIn: true,
+    phone,
+    pin: '',
+    pinHash,
+    pinSalt,
+    name: '',
+    business: 'farmer',
+    records: [],
+    quietDays: [],
+    profile: {
+      personal: false,
+      business: false,
+      location: false,
+      identity: false,
+      photo: false,
+      preferences: false,
+    },
+    profileDetails: {
+      fullName: '',
+      age: '',
+      town: '',
+      years: '',
+      crop: '',
+    },
+    membership: 'none',
+    attendance: '',
+    helpRequests: [],
+    serviceRequests: [],
+    lessonsDone: [],
+    surveyDone: false,
+    surveyAnswers: [],
+    visitDone: false,
+    meetings: [],
+    sharing: 'private',
+    wallet: emptyWallet(),
+  }
+}
+
+function helloName(data) {
+  const name = String(data.profileDetails?.fullName || data.name || '').trim()
+  const hello = greeting(data.language)
+  return name ? `${hello}, ${name.split(' ')[0]}` : hello
+}
+
+function aboutYouParts(data) {
+  return [
+    Boolean(data.profile?.personal && String(data.profileDetails?.fullName || data.name || '').trim()),
+    Boolean(data.profile?.business),
+    Boolean(data.profile?.location),
+  ]
+}
+
+function nextAboutYou(data) {
+  if (!aboutYouParts(data)[0]) return { id: 'personal', title: 'Add your name', detail: 'Home can greet you.' }
+  if (!aboutYouParts(data)[1]) return { id: 'business', title: 'Add your work', detail: 'CAPTR can show the right choices.' }
+  if (!aboutYouParts(data)[2]) return { id: 'location', title: 'Add your town', detail: 'Your records can show where you work.' }
+  return null
 }
 
 function walletTitle(title) {
@@ -273,22 +362,27 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialState
-    return { ...initialState, ...JSON.parse(raw) }
+    const parsed = JSON.parse(raw)
+    if (parsed.ghanaFarmerUi !== 1) {
+      return { ...initialState, ...parsed, largeText: true, lightMode: true, language: parsed.language || 'English', ghanaFarmerUi: 1 }
+    }
+    return { ...initialState, ...parsed }
   } catch {
     return initialState
   }
 }
 
-function activityOptions(business) {
+function activityOptions(business, language = 'English') {
+  const t = (key) => copy(language, key)
   const common = [
-    { id: 'sale', title: business === 'service' ? 'I finished a job and got paid' : 'I sold something', subtitle: 'Money came in', icon: ArrowDownLeft },
-    { id: 'purchase', title: 'I bought something', subtitle: 'Supplies, stock or another cost', icon: ArrowUpRight },
+    { id: 'sale', title: business === 'service' ? 'I finished a job and got paid' : t('iSold'), subtitle: t('moneyCameIn'), icon: ArrowDownLeft },
+    { id: 'purchase', title: t('iBought'), subtitle: t('boughtHint'), icon: ArrowUpRight },
   ]
   if (business === 'farmer') {
     common.push(
-      { id: 'planted', title: 'I planted crops', subtitle: 'Record what you planted', icon: Sprout },
-      { id: 'harvested', title: 'I harvested crops', subtitle: 'Record what you harvested', icon: Wheat },
-      { id: 'visited', title: 'I worked on my farm', subtitle: 'Weeding, watering or other farm work', icon: MapPin },
+      { id: 'planted', title: t('iPlanted'), subtitle: t('plantedHint'), icon: Sprout },
+      { id: 'harvested', title: t('iHarvested'), subtitle: t('harvestedHint'), icon: Wheat },
+      { id: 'visited', title: t('iWorked'), subtitle: t('workedHint'), icon: MapPin },
     )
   }
   if (business === 'service') {
@@ -296,8 +390,8 @@ function activityOptions(business) {
     common[1] = { id: 'purchase', title: 'I bought materials', subtitle: 'Things used for the work', icon: Package }
   }
   common.push(
-    { id: 'other', title: 'Something else', subtitle: 'Another business activity', icon: MoreHorizontal },
-    { id: 'none', title: 'Nothing to record today', subtitle: 'That is fine. No record is needed.', icon: CalendarDays },
+    { id: 'other', title: t('somethingElse'), subtitle: t('elseHint'), icon: MoreHorizontal },
+    { id: 'none', title: t('nothingToday'), subtitle: t('nothingHint'), icon: CalendarDays },
   )
   return common
 }
@@ -399,8 +493,12 @@ function spokenPageText(fallback = '', menuOpen = false) {
     .trim()
 }
 
-function pickSpeechVoice() {
+function pickSpeechVoice(language = 'English') {
   const voices = window.speechSynthesis?.getVoices?.() || []
+  if (language === 'Twi') {
+    const twi = voices.find((voice) => /^(tw|ak)/i.test(voice.lang || ''))
+    if (twi) return twi
+  }
   return voices.find((voice) => voice.lang === 'en-GH')
     || voices.find((voice) => voice.lang?.toLowerCase().startsWith('en-gb'))
     || voices.find((voice) => voice.lang?.toLowerCase().startsWith('en'))
@@ -480,7 +578,7 @@ export default function App() {
 
   useEffect(() => {
     if (view !== 'owner' || sessionOpen) return
-    const lockedScreens = ['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot']
+    const lockedScreens = ['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'replaceAccount']
     if (!data.registered) {
       if (!lockedScreens.includes(screen) && screen !== 'ready') resetTo('welcome')
       return
@@ -498,7 +596,7 @@ export default function App() {
   const back = () => {
     setStack((current) => {
       if (current.length > 1) return current.slice(0, -1)
-      if (['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(current[0])) return current
+      if (['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready', 'replaceAccount'].includes(current[0])) return current
       if (view === 'leader') return ['leaderHome']
       if (view === 'officer') return ['officerHome']
       if (view === 'owner') return ['products']
@@ -536,9 +634,9 @@ export default function App() {
         return
       }
       const utterance = new SpeechSynthesisUtterance(chunks[index])
-      const voice = pickSpeechVoice()
+      const voice = pickSpeechVoice(data.language)
       if (voice) utterance.voice = voice
-      utterance.lang = voice?.lang || 'en-US'
+      utterance.lang = voice?.lang || (data.language === 'Twi' ? 'ak-GH' : 'en-US')
       utterance.rate = 0.9
       utterance.onend = () => speakAt(index + 1)
       utterance.onerror = (event) => {
@@ -577,7 +675,14 @@ export default function App() {
 
   const restart = () => {
     localStorage.removeItem(STORAGE_KEY)
-    setData({ ...initialState, records: sampleRecords() })
+    setData({
+      ...initialState,
+      records: sampleRecords(),
+      registered: true,
+      signedIn: false,
+      phone: DEMO_PHONE,
+      pin: DEMO_PIN,
+    })
     setView('owner')
     setDraft({})
     setSessionOpen(false)
@@ -764,7 +869,7 @@ export default function App() {
     const amount = Number(draft.amount || 0)
     const quantity = Number(draft.quantity || 0)
     if (needsMoney && amount <= 0) {
-      setError('Enter the amount of money. Use the number buttons below.')
+      setError('Tap the numbers to enter the amount.')
       return
     }
     if ((needsMoney && amount >= 100000) || quantity >= 1000) {
@@ -784,9 +889,11 @@ export default function App() {
     (data.lessonsDone || []).length > 0,
     Boolean(data.surveyDone),
   ]
-  const farmerScore = Math.round((activityChecks.filter(Boolean).length / activityChecks.length) * 100)
+  const activityDone = activityChecks.filter(Boolean).length
+  const activityTotal = activityChecks.length
+  const farmerScore = Math.round((activityDone / activityTotal) * 100)
   const ownerTabs = ['home', 'activities', 'products']
-  const showNav = view === 'owner' && sessionOpen && !['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(screen)
+  const showNav = view === 'owner' && sessionOpen && !['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready', 'replaceAccount'].includes(screen)
   const navTarget = ownerTabs.includes(screen) ? screen : screen === 'activities' ? 'activities' : screen === 'products' ? 'products' : ownerTabs.includes(stack[0]) ? stack[0] : 'home'
 
   const addThread = (userText, answer, actions = []) => {
@@ -950,7 +1057,7 @@ export default function App() {
       return
     }
     const recognition = new Recognition()
-    recognition.lang = 'en-GB'
+    recognition.lang = data.language === 'Twi' ? 'ak-GH' : 'en-GB'
     recognition.interimResults = false
     recognition.onresult = (event) => {
       const spoken = event.results?.[0]?.[0]?.transcript || ''
@@ -1005,14 +1112,15 @@ export default function App() {
             }
           }}
         />
-        <button type="button" className={`composer-icon${voiceActive ? ' active' : ''}`} onClick={() => startVoice('spokenText')} aria-pressed={voiceActive} aria-label={voiceActive ? 'Stop speaking' : 'Speak'}>
+        <button type="button" className={`composer-icon${voiceActive ? ' active' : ''}`} onClick={() => startVoice('spokenText')} aria-pressed={voiceActive} aria-label={voiceActive ? copy(data.language, 'stop') : copy(data.language, 'speak')}>
           {voiceActive ? <Square size={18} aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
+          <span>{voiceActive ? copy(data.language, 'stop') : copy(data.language, 'speak')}</span>
         </button>
-        <button type="button" className="composer-icon send" onClick={() => interpretActivity(draft.spokenText)} aria-label="Send">
+        <button type="button" className="composer-icon send" onClick={() => interpretActivity(draft.spokenText)} aria-label={copy(data.language, 'send')}>
           <Send size={18} aria-hidden="true" />
+          <span>{copy(data.language, 'send')}</span>
         </button>
       </div>
-      {draft.spokenText?.trim() ? <p className="composer-hint">Check the words, then tap Send.</p> : null}
     </div>
   )
 
@@ -1048,36 +1156,54 @@ export default function App() {
             </h1>
             <p className="brand-credit">by LbH</p>
             <div className="brand-gold-line" aria-hidden="true" />
-            <p className="promise">Know your business, keep your records, and ask for help when you need it.</p>
+            <p className="promise">{copy(data.language, 'welcome')}. {copy(data.language, 'promise')}</p>
             <div className="actions">
-              <Primary onClick={() => { setDraft({ authMode: 'signup' }); go('phone') }}>Create an account</Primary>
-              <Secondary onClick={() => { setDraft({ authMode: 'signin' }); go('unlockPhone') }}>Log in</Secondary>
+              <Primary onClick={() => {
+                if (data.registered) go('replaceAccount')
+                else {
+                  setDraft({ authMode: 'signup' })
+                  go('phone')
+                }
+              }}>{copy(data.language, 'createAccount')}</Primary>
+              <Secondary onClick={() => { setDraft({ authMode: 'signin' }); go('unlockPhone') }}>{copy(data.language, 'logIn')}</Secondary>
             </div>
           </div>
+        )
+
+      case 'replaceAccount':
+        return (
+          <Flow title="Create an account" onBack={back} listening={listening} onListen={listen} listenText="This phone already has an account. If you create a new account, the records on this phone will be removed. Log in to keep them.">
+            <h1 className="question">This phone already has an account</h1>
+            <p className="lead">If you create a new account, the records on this phone will be removed. Log in to keep them.</p>
+            <div className="actions">
+              <Primary onClick={() => { setDraft({ authMode: 'signin' }); go('unlockPhone') }}>Log in</Primary>
+              <Secondary onClick={() => { setDraft({ authMode: 'signup' }); go('phone') }}>Create a new account</Secondary>
+            </div>
+          </Flow>
         )
 
       case 'phone':
       case 'unlockPhone':
         return (
           <Flow
-            title={screen === 'phone' ? 'Create an account' : 'Log in'}
+            title={screen === 'phone' ? copy(data.language, 'createAccount') : copy(data.language, 'logIn')}
             onBack={back}
             listenText={screen === 'phone' ? 'Create an account. Step 1 of 3. Enter your phone number.' : 'Log in. Step 1 of 3. Enter your phone number.'}
             listening={listening}
             onListen={listen}
           >
             <span className="step">1 of 3</span>
-            <h1 className="question">What is your phone number?</h1>
-            <p className="lead">{screen === 'phone' ? 'Enter your phone number. You can add your name later.' : 'Enter the phone number for your account.'}</p>
+            <h1 className="question">{copy(data.language, 'phoneQuestion')}</h1>
+            <p className="lead">{screen === 'phone' ? copy(data.language, 'phoneLeadSignup') : copy(data.language, 'phoneLeadLogin')}</p>
             <div className="field">
-              <label htmlFor="phone">Phone number</label>
+              <label htmlFor="phone">{copy(data.language, 'phoneNumber')}</label>
               <input
                 id="phone"
                 className="input"
                 inputMode="tel"
                 autoComplete="tel"
-                placeholder="For example, 024 000 0000"
-                value={draft.phone ?? ''}
+                placeholder={copy(data.language, 'phoneExample')}
+                value={draft.phone ?? (screen === 'unlockPhone' ? data.phone : '')}
                 onChange={(event) => setDraft({ ...draft, phone: event.target.value.replace(/[^\d +]/g, '') })}
               />
             </div>
@@ -1085,15 +1211,16 @@ export default function App() {
             <div className="actions">
               <Primary
                 onClick={() => {
-                  if (!isFullPhone(draft.phone)) {
+                  const phone = draft.phone ?? (screen === 'unlockPhone' ? data.phone : '')
+                  if (!isFullPhone(phone)) {
                     setError('Please enter your full phone number, including all the digits.')
                     return
                   }
-                  setDraft({ ...draft, code: '', otpSentAt: Date.now(), returning: screen === 'unlockPhone', authMode: screen === 'unlockPhone' ? 'signin' : 'signup' })
+                  setDraft({ ...draft, phone, code: '', otpSentAt: Date.now(), returning: screen === 'unlockPhone', authMode: screen === 'unlockPhone' ? 'signin' : 'signup' })
                   go('otp')
                 }}
               >
-                Continue
+                {copy(data.language, 'continue')}
               </Primary>
             </div>
           </Flow>
@@ -1101,34 +1228,42 @@ export default function App() {
 
       case 'otp':
         return (
-          <Flow title={draft.authMode === 'signin' ? 'Log in' : draft.pinPurpose === 'reset' ? 'Check your number' : 'Create an account'} onBack={back} listening={listening} onListen={listen} listenText={draft.pinPurpose === 'reset' ? 'Enter the 6 number code sent to your phone. For this demo, the code is 1 2 3 4 5 6.' : 'Step 2 of 3. Enter the 6 number code sent to your phone. For this demo, the code is 1 2 3 4 5 6.'}>
+            <Flow title={draft.authMode === 'signin' ? copy(data.language, 'logIn') : draft.pinPurpose === 'reset' ? copy(data.language, 'phoneNumber') : copy(data.language, 'createAccount')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'enterCode')}>
             {draft.pinPurpose !== 'reset' && <span className="step">2 of 3</span>}
-            <h1 className="question">Enter the code from the text message</h1>
-            <p className="lead">We sent a 6 number code to {draft.phone}. This code works for {OTP_MINUTES} minutes.</p>
+            <h1 className="question">{copy(data.language, 'enterCode')}</h1>
+            <p className="lead">{copy(data.language, 'codeLead')}</p>
             <div className="code-boxes" aria-label="Code entered">
               {Array.from({ length: 6 }).map((_, index) => (
                 <div className="code-box" key={index}>{(draft.code || '')[index] || ''}</div>
               ))}
             </div>
-            <Notice icon={Smartphone} title="Demo code">
-              Use <strong>123456</strong>. No real text message is sent in this demo.
-            </Notice>
             {error && <ErrorBox text={error} />}
             <div style={{ marginTop: 14 }}>
               <Keypad
-                onKey={(key) => setDraft({ ...draft, code: `${draft.code || ''}${key}`.slice(0, 6) })}
+                onKey={(key) => {
+                  const code = `${draft.code || ''}${key}`.slice(0, 6)
+                  setDraft({ ...draft, code })
+                  if (code.length < 6) {
+                    setError('')
+                    return
+                  }
+                  if (code !== DEMO_CODE) {
+                    setError('That code is not correct. Enter 123456.')
+                    return
+                  }
+                  setError('')
+                  setPinEntry('')
+                  if (draft.authMode === 'signin' && draft.pinPurpose !== 'reset' && (data.pinHash || data.pin)) go('unlock')
+                  else go('pinCreate')
+                }}
                 onDelete={() => setDraft({ ...draft, code: (draft.code || '').slice(0, -1) })}
               />
             </div>
             <div className="actions">
               <Primary
                 onClick={() => {
-                  if (!draft.otpSentAt || Date.now() - draft.otpSentAt > OTP_MINUTES * 60 * 1000) {
-                    setError('This code has expired. Tap Send the code again.')
-                    return
-                  }
                   if (draft.code !== DEMO_CODE) {
-                    setError('That code is not correct. Check the text message and try again.')
+                    setError('That code is not correct. Enter 123456.')
                     return
                   }
                   setError('')
@@ -1137,13 +1272,8 @@ export default function App() {
                   else go('pinCreate')
                 }}
               >
-                Check code
+                {copy(data.language, 'continue')}
               </Primary>
-              <Secondary onClick={() => {
-                setDraft({ ...draft, code: '', otpSentAt: Date.now() })
-                setError('')
-                setToast('A new code is ready. Use 123456.')
-              }}>Send the code again</Secondary>
             </div>
           </Flow>
         )
@@ -1177,14 +1307,18 @@ export default function App() {
               }
               const pinSalt = crypto.randomUUID()
               const pinHash = await hashPin(pinEntry, pinSalt)
-              update({ registered: true, signedIn: true, pin: '', pinHash, pinSalt, phone: draft.phone || data.phone })
-              setPinEntry('')
-              setSessionOpen(true)
+              const phone = draft.phone || data.phone
               if (draft.pinPurpose === 'reset' || draft.pinPurpose === 'change' || draft.pinPurpose === 'finish') {
+                update({ registered: true, signedIn: true, pin: '', pinHash, pinSalt, phone })
+                setPinEntry('')
+                setSessionOpen(true)
                 setDraft({})
                 setToast('Your new PIN is saved.')
                 resetTo('home')
               } else {
+                setData(freshOwnerState(data, phone, pinHash, pinSalt))
+                setPinEntry('')
+                setSessionOpen(true)
                 setDraft({})
                 go('ready')
               }
@@ -1199,7 +1333,7 @@ export default function App() {
                 ? (await hashPin(pinEntry, data.pinSalt)) === data.pinHash
                 : pinEntry === data.pin
               if (!matches) {
-                setError('That PIN is not correct. Please try again.')
+                setError(copy(data.language, 'pinWrong'))
                 setPinEntry('')
                 return
               }
@@ -1229,7 +1363,7 @@ export default function App() {
             <p className="lead">You can check your phone number again and choose a new PIN. Your records stay on this phone.</p>
             {error && <ErrorBox text={error} />}
             <div className="stack">
-              <Choice icon={Phone} title="Check my phone number again" subtitle="We will send a code to your phone" onClick={() => {
+              <Choice icon={Phone} title="Check my phone number again" subtitle="Enter 123456 on the next screen" onClick={() => {
                 setError('')
                 setDraft({ code: '', phone: data.phone, pinPurpose: 'reset', otpSentAt: Date.now() })
                 go('otp')
@@ -1241,16 +1375,14 @@ export default function App() {
 
       case 'ready':
         return (
-          <Flow title="You are ready" listening={listening} onListen={listen} listenText="You are ready. Your account is created. Save your first record so you can start seeing your business. You can record now, go home, or choose your type of work.">
+          <Flow title="You are ready" listening={listening} onListen={listen} listenText="You are ready. Your account is created. Tap Start to go home.">
             <div className="center-result">
               <div className="big-check"><Check size={52} aria-hidden="true" /></div>
-              <h1 className="question">You are ready</h1>
-              <p className="lead">Your account is created. Save your first record so you can start seeing your business.</p>
+              <h1 className="question">{copy(data.language, 'ready')}</h1>
+              <p className="lead">Your records will stay on this phone.</p>
             </div>
             <div className="actions">
-              <Primary onClick={() => { resetTo('home'); go('recordHub') }}>Save my first record</Primary>
-              <Secondary onClick={() => resetTo('home')}>Go to home</Secondary>
-              <Secondary onClick={() => go('businessType')}>Choose my type of work</Secondary>
+              <Primary onClick={() => resetTo('home')}>{copy(data.language, 'start')}</Primary>
             </div>
           </Flow>
         )
@@ -1289,36 +1421,47 @@ export default function App() {
             <div className={`screen chat-home${ownerThread.length ? ' chat-thread' : ''}`} ref={screenRef}>
               {ownerThread.length === 0 ? (
                 <>
-                  <p className="chat-hello">{greeting()}, {data.name}</p>
+                  <p className="chat-hello">{helloName(data)}</p>
                   <button type="button" className="score-card" onClick={() => resetTo('activities')}>
                     <span className="score-ring" style={{ '--score': `${farmerScore}%` }} aria-hidden="true">
-                      <strong>{farmerScore}</strong>
+                      <strong>{activityDone === 0 ? copy(data.language, 'start') : `${activityDone} / ${activityTotal}`}</strong>
                     </span>
                     <span className="score-copy">
-                      <strong>Your score</strong>
-                      <span>Fill the circle by doing your activities.</span>
+                      <strong>{copy(data.language, 'todaysWork')}</strong>
                     </span>
                   </button>
-                  <p className="home-period">This week</p>
+                  <p className="home-period">{copy(data.language, 'thisWeek')}</p>
                   <div className="home-figures">
                     <button type="button" onClick={() => go('summary')}>
-                      <span>Money in</span>
+                      <span>{copy(data.language, 'moneyIn')}</span>
                       <strong>{money(weekReceived)}</strong>
                     </button>
                     <button type="button" onClick={() => go('summary')}>
-                      <span>Money out</span>
+                      <span>{copy(data.language, 'moneyOut')}</span>
                       <strong>{money(weekSpent)}</strong>
                     </button>
                     <button type="button" onClick={() => { setRecordFilter('owed'); go('records') }}>
-                      <span>Still owed</span>
+                      <span>{copy(data.language, 'stillOwed')}</span>
                       <strong>{money(totals.owed)}</strong>
                     </button>
                   </div>
+                  {data.records.length > 0 && nextAboutYou(data)?.id === 'personal' && (
+                    <button
+                      type="button"
+                      className="profile-nudge"
+                      onClick={() => {
+                        setDraft({ profilePart: 'personal' })
+                        go('profilePart')
+                      }}
+                    >
+                      Add your name so Home can greet you
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
                   <div className="chat-continue">
-                    <p className="chat-hello">{greeting()}, {data.name}</p>
+                    <p className="chat-hello">{helloName(data)}</p>
                     <button type="button" className="text-link" onClick={() => setOwnerThread([])}>See my home</button>
                   </div>
                   <div className="thread">
@@ -1341,8 +1484,8 @@ export default function App() {
 
             <div className="composer-dock">
               {error && <ErrorBox text={error} />}
-              {composer('Say or write what happened', { manual: false })}
-              <button type="button" className="choose-happened" onClick={() => { setDraft({}); go('recordHub') }}>Choose what happened</button>
+              {composer(copy(data.language, 'sayOrWrite'), { manual: false })}
+              <button type="button" className="choose-happened" onClick={() => { setDraft({}); go('recordHub') }}>{copy(data.language, 'chooseWhatHappened')}</button>
               {!data.online && (
                 <p className="offline-line">
                   <WifiOff size={16} aria-hidden="true" />
@@ -1356,26 +1499,26 @@ export default function App() {
       case 'activities': {
         const tab = draft.activityTab || 'todo'
         const tasks = [
-          { id: 'record', title: 'Record today', detail: recordedToday ? 'Done' : 'Not yet', done: recordedToday, icon: ClipboardList, go: () => go('recordHub') },
-          ...(data.business === 'farmer' ? [{ id: 'plant', title: 'Have you planted?', detail: data.records.some((record) => record.type === 'planted') ? 'Done' : 'This season', done: data.records.some((record) => record.type === 'planted'), icon: Sprout, go: () => { setDraft({ type: 'planted', item: '', quantity: '', amount: '', unit: 'bags' }); go('item') } }] : []),
-          { id: 'visit', title: 'Meet your field officer', detail: data.visitDone ? 'Done' : 'Every two weeks', done: Boolean(data.visitDone), icon: Users, go: () => go('visitCheck') },
-          ...(data.membership === 'member' ? [{ id: 'meeting', title: 'Group meeting', detail: data.attendance ? 'Done' : 'Can you attend?', done: Boolean(data.attendance), icon: CalendarDays, go: () => go('group') }] : []),
-          { id: 'lesson', title: 'Learn one lesson', detail: (data.lessonsDone || []).length ? 'Done' : 'Listen', done: (data.lessonsDone || []).length > 0, icon: GraduationCap, go: () => go('learning') },
-          { id: 'survey', title: 'Answer a survey', detail: data.surveyDone ? 'Done' : 'Tap the answers', done: Boolean(data.surveyDone), icon: FileText, go: () => go('surveys') },
+          { id: 'record', title: copy(data.language, 'recordToday'), detail: recordedToday ? copy(data.language, 'doneTab') : copy(data.language, 'notYet'), done: recordedToday, icon: ClipboardList, go: () => go('recordHub') },
+          ...(data.business === 'farmer' ? [{ id: 'plant', title: copy(data.language, 'haveYouPlanted'), detail: data.records.some((record) => record.type === 'planted') ? copy(data.language, 'doneTab') : copy(data.language, 'thisSeason'), done: data.records.some((record) => record.type === 'planted'), icon: Sprout, go: () => { setDraft({ type: 'planted', item: '', quantity: '', amount: '', unit: 'bags' }); go('item') } }] : []),
+          { id: 'visit', title: copy(data.language, 'meetOfficer'), detail: data.visitDone ? copy(data.language, 'doneTab') : copy(data.language, 'everyTwoWeeks'), done: Boolean(data.visitDone), icon: Users, go: () => go('visitCheck') },
+          ...(data.membership === 'member' ? [{ id: 'meeting', title: copy(data.language, 'groupMeeting'), detail: data.attendance ? copy(data.language, 'doneTab') : copy(data.language, 'canYouAttend'), done: Boolean(data.attendance), icon: CalendarDays, go: () => go('group') }] : []),
+          { id: 'lesson', title: copy(data.language, 'learnLesson'), detail: (data.lessonsDone || []).length ? copy(data.language, 'doneTab') : copy(data.language, 'listen'), done: (data.lessonsDone || []).length > 0, icon: GraduationCap, go: () => go('learning') },
+          { id: 'survey', title: copy(data.language, 'answerSurvey'), detail: data.surveyDone ? copy(data.language, 'doneTab') : copy(data.language, 'tapAnswers'), done: Boolean(data.surveyDone), icon: FileText, go: () => go('surveys') },
         ]
         const shown = tasks.filter((task) => (tab === 'done' ? task.done : !task.done))
         return (
           <div className="farmer-page">
             <TopBar title="Activities" onProfile={openProfile} listening={listening} onListen={() => listen()} />
             <div className="screen" ref={screenRef}>
-              <h1 className="question">Activities</h1>
-              <p className="lead">{tab === 'done' ? 'Finished.' : `${tasks.filter((task) => !task.done).length} left.`}</p>
+              <h1 className="question">{copy(data.language, 'activities')}</h1>
+              <p className="lead">{tab === 'done' ? copy(data.language, 'doneTab') : `${tasks.filter((task) => !task.done).length} ${copy(data.language, 'leftCount')}`}</p>
               <div className="chips" role="group" aria-label="Activity list">
-                <button type="button" className="chip" aria-pressed={tab === 'todo'} onClick={() => setDraft({ ...draft, activityTab: 'todo' })}>To do</button>
-                <button type="button" className="chip" aria-pressed={tab === 'done'} onClick={() => setDraft({ ...draft, activityTab: 'done' })}>Done</button>
+                <button type="button" className="chip" aria-pressed={tab === 'todo'} onClick={() => setDraft({ ...draft, activityTab: 'todo' })}>{copy(data.language, 'toDo')}</button>
+                <button type="button" className="chip" aria-pressed={tab === 'done'} onClick={() => setDraft({ ...draft, activityTab: 'done' })}>{copy(data.language, 'doneTab')}</button>
               </div>
               <div className="stack" style={{ marginTop: 14 }}>
-                {shown.length === 0 && <div className="card empty">{tab === 'done' ? 'Nothing finished yet.' : 'Nothing waiting. You can rest.'}</div>}
+                {shown.length === 0 && <div className="card empty">{tab === 'done' ? copy(data.language, 'noneDone') : copy(data.language, 'noneTodo')}</div>}
                 {shown.map((task) => (
                   <button type="button" className="activity-row" key={task.id} onClick={task.go}>
                     <span className="choice-icon"><task.icon size={26} aria-hidden="true" /></span>
@@ -1388,7 +1531,7 @@ export default function App() {
                 ))}
               </div>
               <div className="actions">
-                <Secondary onClick={() => go('connect')}>Someone can help me</Secondary>
+                <Secondary onClick={() => go('connect')}>{copy(data.language, 'someoneHelp')}</Secondary>
               </div>
             </div>
           </div>
@@ -1397,13 +1540,12 @@ export default function App() {
 
       case 'visitCheck':
         return (
-          <Flow title="Field officer" onBack={back} listening={listening} onListen={listen} listenText="Meet your field officer. This happens about every two weeks. Tap Yes only if you already met.">
-            <h1 className="question">Did you meet your field officer?</h1>
-            <p className="lead">This happens about every two weeks. Tap Yes only if you already met.</p>
+          <Flow title={copy(data.language, 'meetOfficer')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'metOfficer')}>
+            <h1 className="question">{copy(data.language, 'metOfficer')}</h1>
             <div className="actions">
-              <Primary onClick={() => { update({ visitDone: true }); setToast('Visit marked as done.'); back() }}>Yes, we met</Primary>
-              <Secondary onClick={back}>Not yet</Secondary>
-              <Secondary onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }}>Ask them to call me</Secondary>
+              <Primary onClick={() => { update({ visitDone: true }); setToast('Visit marked as done.'); back() }}>{copy(data.language, 'yesWeMet')}</Primary>
+              <Secondary onClick={back}>{copy(data.language, 'notYet')}</Secondary>
+              <Secondary onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }}>{copy(data.language, 'askCallMe')}</Secondary>
             </div>
           </Flow>
         )
@@ -1415,38 +1557,38 @@ export default function App() {
         const lessonCount = (data.lessonsDone || []).length
         const stockCount = stockRows.filter((row) => !row.incomplete).length
         const glances = {
-          requests: requestCount ? `${requestCount} asked` : 'Ask for help',
-          records: `${data.records.length} saved`,
+          requests: requestCount ? `${requestCount}` : copy(data.language, 'askHelp'),
+          records: `${data.records.length} ${copy(data.language, 'savedCount')}`,
           wallet: money(wallet.individual + wallet.group),
-          credit: `${money(wallet.loanRemaining ?? 450)} to pay`,
-          meetings: meetingCount ? `${meetingCount} saved` : 'Record a meeting',
-          learning: lessonCount ? `${lessonCount} finished` : 'Short lessons',
-          group: data.membership === 'member' ? 'You joined' : data.membership === 'requested' ? 'Waiting' : 'Join if you want',
-          connect: 'Talk to someone',
-          surveys: data.surveyDone ? 'Finished' : '5 questions',
-          stock: stockRows.some((row) => row.incomplete) ? 'Needs a count' : stockCount ? `${stockCount} ${stockCount === 1 ? 'item' : 'items'}` : 'What you have',
+          credit: loanLeft(wallet) ? `${money(loanLeft(wallet))}` : copy(data.language, 'askIfNeed'),
+          meetings: meetingCount ? `${meetingCount}` : copy(data.language, 'recordMeeting'),
+          learning: lessonCount ? `${lessonCount}` : copy(data.language, 'shortLessons'),
+          group: data.membership === 'member' ? copy(data.language, 'done') : data.membership === 'requested' ? copy(data.language, 'notYet') : copy(data.language, 'joinIfWant'),
+          connect: copy(data.language, 'talkSomeone'),
+          surveys: data.surveyDone ? copy(data.language, 'done') : copy(data.language, 'tapAnswers'),
+          stock: stockRows.some((row) => row.incomplete) ? copy(data.language, 'countWhatYouHave') : stockCount ? `${stockCount}` : copy(data.language, 'whatYouHave'),
         }
         return (
           <div className="farmer-page">
             <TopBar title="Products" onProfile={openProfile} listening={listening} onListen={() => listen()} />
             <div className="screen" ref={screenRef}>
-              <h1 className="question">Products</h1>
+              <h1 className="question">{copy(data.language, 'products')}</h1>
               <div className="product-grid">
                 {[
-                  ['requests', 'Requests', ClipboardList, 'blue'],
-                  ['records', 'Records', FileText, 'gold'],
-                  ['wallet', 'Wallet', Wallet, 'green'],
-                  ['credit', 'Credit', Landmark, 'blue'],
-                  ['meetings', 'Meetings', Mic, 'purple'],
-                  ['learning', 'Skill Acquisition', GraduationCap, 'blue'],
-                  ['group', 'Cooperatives', Users, 'green'],
-                  ['connect', 'Connect', Handshake, 'gold'],
-                  ['surveys', 'Surveys', FileText, 'purple', true],
-                  ['stock', 'Warehouse', Warehouse, 'blue', true],
-                ].map(([id, title, Icon, tone, premium]) => (
+                  ['requests', 'requests', ClipboardList, 'blue'],
+                  ['records', 'records', FileText, 'gold'],
+                  ['wallet', 'wallet', Wallet, 'green'],
+                  ['credit', 'credit', Landmark, 'blue'],
+                  ['meetings', 'meetings', Mic, 'purple'],
+                  ['learning', 'lessons', GraduationCap, 'blue'],
+                  ['group', 'cooperatives', Users, 'green'],
+                  ['connect', 'connect', Handshake, 'gold'],
+                  ['surveys', 'surveys', FileText, 'purple'],
+                  ['stock', 'warehouse', Warehouse, 'blue'],
+                ].map(([id, titleKey, Icon, tone]) => (
                   <button type="button" className="product-tile" key={id} onClick={() => { if (id === 'records') setRecordFilter('all'); go(id) }}>
                     <span>
-                      <span className="product-name">{title}{premium ? <Star size={14} aria-label="Premium" /> : null}</span>
+                      <span className="product-name">{copy(data.language, titleKey)}</span>
                       <span className="product-glance">{glances[id]}</span>
                     </span>
                     <Icon className={`product-icon ${tone}`} size={28} aria-hidden="true" />
@@ -1461,7 +1603,7 @@ export default function App() {
       case 'recordHub':
         return (
           <Flow
-            title="Record"
+            title={copy(data.language, 'whatHappened')}
             onBack={back}
             listening={listening}
             onListen={listen}
@@ -1469,31 +1611,30 @@ export default function App() {
             footer={(
               <div className="composer-dock">
                 {error && <ErrorBox text={error} />}
-                {composer('Or write what happened', { manual: false })}
+                {composer(copy(data.language, 'orWrite'), { manual: false })}
               </div>
             )}
           >
-            <h1 className="question">What happened?</h1>
-            <p className="lead">Choose one, or write it below.</p>
+            <h1 className="question">{copy(data.language, 'whatHappened')}</h1>
             <div className="stack">
-              {activityOptions(data.business).filter((item) => item.id !== 'none').map((item) => (
-                <Choice key={item.id} icon={item.icon} title={item.title} subtitle={item.subtitle} onClick={() => startActivity(item.id)} />
+              {activityOptions(data.business, data.language).filter((item) => item.id !== 'none').map((item) => (
+                <Choice key={item.id} icon={item.icon} title={item.title} onClick={() => startActivity(item.id)} />
               ))}
-              <Choice icon={CalendarDays} title="Nothing to record today" subtitle="That is fine. No record is needed." onClick={() => startActivity('none')} />
+              <Choice icon={CalendarDays} title={copy(data.language, 'nothingToday')} onClick={() => startActivity('none')} />
             </div>
           </Flow>
         )
 
       case 'meetings':
         return (
-          <Flow title="Meetings" onBack={back} listening={listening} onListen={listen} listenText="Meetings. Record a meeting so you can remember what was said. Then open a saved meeting to hear the notes.">
-            <h1 className="question">Meetings</h1>
+          <Flow title={copy(data.language, 'meetings')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'recordMeeting')}>
+            <h1 className="question">{copy(data.language, 'meetings')}</h1>
             <div className="actions" style={{ marginTop: 0 }}>
-              <Primary onClick={() => { setDraft({ meetingTitle: 'Meeting', meetingNotes: '' }); go('meetingRecord') }}><Mic size={22} aria-hidden="true" /> Record a meeting</Primary>
+              <Primary onClick={() => { setDraft({ meetingTitle: 'Meeting', meetingNotes: '' }); go('meetingRecord') }}><Mic size={22} aria-hidden="true" /> {copy(data.language, 'recordMeeting')}</Primary>
             </div>
-            <h2 className="section-title">Saved meetings</h2>
+            <h2 className="section-title">{copy(data.language, 'savedMeetings')}</h2>
             {(data.meetings || []).length === 0 ? (
-              <div className="card empty">No meetings yet.</div>
+              <div className="card empty">{copy(data.language, 'noMeetings')}</div>
             ) : (
               <div className="stack">
                 {(data.meetings || []).map((meeting) => (
@@ -1634,13 +1775,13 @@ export default function App() {
 
       case 'chooseActivity':
         return (
-          <Flow title="What happened?" onBack={back} listening={listening} onListen={listen} listenText="What happened? Choose one.">
-            <h1 className="question">What happened?</h1>
+          <Flow title={copy(data.language, 'whatHappened')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'whatHappened')}>
+            <h1 className="question">{copy(data.language, 'whatHappened')}</h1>
             {draft.spokenText && <p className="lead">You wrote: “{draft.spokenText}”</p>}
             <p className="lead">Choose one.</p>
             <div className="stack">
-              {activityOptions(data.business).map((item) => (
-                <Choice key={item.id} icon={item.icon} title={item.title} subtitle={item.subtitle} onClick={() => startActivity(item.id)} />
+              {activityOptions(data.business, data.language).map((item) => (
+                <Choice key={item.id} icon={item.icon} title={item.title} onClick={() => startActivity(item.id)} />
               ))}
             </div>
           </Flow>
@@ -1653,21 +1794,20 @@ export default function App() {
         const goAfterItem = () => {
           if (draft.type === 'planted' || draft.type === 'visited' || draft.type === 'other') {
             if (draft.type === 'other') go('amount')
-            else go('date')
+            else go('review')
           } else if (needsQuantity) go('quantity')
           else go('amount')
         }
         return (
-          <Flow title={typeTitle(draft.type)} onBack={back} listening={listening} onListen={listen} listenText={choosingCustom ? 'Type what it was, then continue.' : 'Choose what this activity was about. If it is not on the list, choose Something else and type what it was.'}>
+          <Flow title={copy(data.language, 'whatHappened')} onBack={back} listening={listening} onListen={listen} listenText={choosingCustom ? 'Type what it was, then continue.' : copy(data.language, 'whatSold')}>
             <h1 className="question">
-              {draft.type === 'sale' && data.business === 'service' ? 'What job did you complete?' : draft.type === 'sale' ? 'What did you sell?' : draft.type === 'purchase' ? 'What did you buy or pay for?' : draft.type === 'planted' ? 'What did you plant?' : draft.type === 'harvested' ? 'What did you harvest?' : draft.type === 'visited' ? 'What farm work did you do?' : 'What happened?'}
+              {draft.type === 'sale' && data.business === 'service' ? 'What job did you complete?' : draft.type === 'sale' ? copy(data.language, 'whatSold') : draft.type === 'purchase' ? copy(data.language, 'whatBought') : draft.type === 'planted' ? copy(data.language, 'whatPlanted') : draft.type === 'harvested' ? copy(data.language, 'whatHarvested') : draft.type === 'visited' ? copy(data.language, 'whatWork') : copy(data.language, 'whatHappened')}
             </h1>
-            <p className="lead">Choose one. If it is not on the list, choose Something else and type what it was.</p>
             <div className="stack">
               {itemOptions.map((item) => (
                 <Choice
                   key={item}
-                  title={item}
+                  title={itemLabel(data.language, item)}
                   selected={draft.item === item || (customLabels.includes(item) && choosingCustom)}
                   onClick={() => {
                     if (customLabels.includes(item)) {
@@ -1681,7 +1821,7 @@ export default function App() {
                     setDraft({ ...draft, item, customItem: '' })
                     if (draft.type === 'planted' || draft.type === 'visited' || draft.type === 'other') {
                       if (draft.type === 'other') go('amount')
-                      else go('date')
+                      else go('review')
                     } else if (needsQuantity) go('quantity')
                     else go('amount')
                   }}
@@ -1721,14 +1861,14 @@ export default function App() {
 
       case 'quantity':
         return (
-          <Flow title={typeTitle(draft.type)} onBack={back} listening={listening} onListen={listen} listenText={`How many did you record for ${draft.item}?`}>
-            <h1 className="question">How many?</h1>
-            <p className="lead">{draft.item ? `${draft.item}. Enter the number.` : 'Enter the number, then choose the unit.'}</p>
-            <div className="amount-display" aria-live="polite">{draft.quantity || '0'} <span style={{ marginLeft: 8 }}>{draft.unit || 'bags'}</span></div>
+          <Flow title={copy(data.language, 'howMany')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(data.language, 'howMany')} ${itemLabel(data.language, draft.item)}`}>
+            <h1 className="question">{copy(data.language, 'howMany')}</h1>
+            <p className="lead">{draft.item ? `${itemLabel(data.language, draft.item)}. ${copy(data.language, 'tapNumbers')}` : copy(data.language, 'tapNumbers')}</p>
+            <div className="amount-display" aria-live="polite">{draft.quantity || '0'} <span style={{ marginLeft: 8 }}>{copy(data.language, draft.unit || 'bags')}</span></div>
             <div className="chips" style={{ marginBottom: 14 }}>
               {['bags', 'baskets', 'bowls', 'pieces'].map((unit) => (
                 <button key={unit} type="button" className="chip" aria-pressed={(draft.unit || 'bags') === unit} onClick={() => setDraft({ ...draft, unit })}>
-                  {unit}
+                  {copy(data.language, unit)}
                 </button>
               ))}
             </div>
@@ -1753,21 +1893,21 @@ export default function App() {
                     return
                   }
                   if (needsMoney) go('amount')
-                  else go('date')
+                  else go('review')
                 }}
               >
-                Next
+                {copy(data.language, 'next')}
               </Primary>
-              <Secondary onClick={() => (needsMoney ? go('amount') : go('date'))}>I do not know the number</Secondary>
+              <Secondary onClick={() => (needsMoney ? go('amount') : go('review'))}>{copy(data.language, 'dontKnowNumber')}</Secondary>
             </div>
           </Flow>
         )
 
       case 'amount':
         return (
-          <Flow title={typeTitle(draft.type)} onBack={back} listening={listening} onListen={listen} listenText={draft.type === 'purchase' ? 'How much money did you spend?' : 'How much money did you receive?'}>
-            <h1 className="question">{draft.type === 'purchase' || (draft.type === 'other' && /cost|worker/i.test(draft.item || '')) ? 'How much money did you spend?' : draft.type === 'other' ? 'How much money was it?' : 'How much money was the sale?'}</h1>
-            <p className="lead">Use the number buttons. Amounts are in Ghana cedis.</p>
+          <Flow title={copy(data.language, 'amountLabel')} onBack={back} listening={listening} onListen={listen} listenText={draft.type === 'purchase' ? copy(data.language, 'howMuchSpent') : copy(data.language, 'howMuchSale')}>
+            <h1 className="question">{draft.type === 'purchase' || (draft.type === 'other' && /cost|worker/i.test(draft.item || '')) ? copy(data.language, 'howMuchSpent') : draft.type === 'other' ? copy(data.language, 'howMuchWasIt') : copy(data.language, 'howMuchSale')}</h1>
+            <p className="lead">{copy(data.language, 'tapNumbers')}</p>
             <div className="amount-display" aria-live="polite">{money(draft.amount || 0)}</div>
             <Keypad
               decimal
@@ -1782,7 +1922,7 @@ export default function App() {
             />
             {error && <ErrorBox text={error} />}
             <div className="actions">
-              <Primary onClick={continueFromAmount}>Next</Primary>
+              <Primary onClick={continueFromAmount}>{copy(data.language, 'next')}</Primary>
             </div>
           </Flow>
         )
@@ -1795,7 +1935,7 @@ export default function App() {
               {draft.quantity ? <> and <strong>{draft.quantity} {draft.unit}</strong></> : null}. This is larger than usual. Is it correct?
             </Notice>
             <div className="actions">
-              <Primary onClick={() => (draft.type === 'sale' ? go('payment') : go('date'))}>Yes, the number is correct</Primary>
+              <Primary onClick={() => (draft.type === 'sale' ? go('payment') : go('review'))}>Yes, the number is correct</Primary>
               <Secondary onClick={back}>Change the number</Secondary>
             </div>
           </Flow>
@@ -1803,21 +1943,20 @@ export default function App() {
 
       case 'payment':
         return (
-          <Flow title="Payment" onBack={back} listening={listening} onListen={listen} listenText="Has the buyer paid you?">
-            <h1 className="question">Has the buyer paid you?</h1>
-            <p className="lead">If they will pay later, you can remember who owes you.</p>
+          <Flow title={copy(data.language, 'paymentLabel')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'paidQuestion')}>
+            <h1 className="question">{copy(data.language, 'paidQuestion')}</h1>
             <div className="stack">
-              <Choice icon={CheckCircle2} title="Yes, I have been paid" subtitle="Cash or mobile money" selected={draft.payment === 'paid'} onClick={() => { setDraft({ ...draft, payment: 'paid', date: draft.date || todayISO() }); go(draft.fromChat ? 'review' : 'customer') }} />
-              <Choice icon={HandCoins} title="No, they still owe me" subtitle="They will pay later" selected={draft.payment === 'owed'} onClick={() => { setDraft({ ...draft, payment: 'owed' }); go('customer') }} />
+              <Choice icon={CheckCircle2} title={copy(data.language, 'paidYes')} subtitle={copy(data.language, 'cashOrMomo')} selected={draft.payment === 'paid'} onClick={() => { setDraft({ ...draft, payment: 'paid', date: draft.date || todayISO() }); go(draft.fromChat ? 'review' : 'customer') }} />
+              <Choice icon={HandCoins} title={copy(data.language, 'paidNo')} subtitle={copy(data.language, 'payLater')} selected={draft.payment === 'owed'} onClick={() => { setDraft({ ...draft, payment: 'owed' }); go('customer') }} />
             </div>
           </Flow>
         )
 
       case 'customer':
         return (
-          <Flow title="Buyer" onBack={back} listening={listening} onListen={listen} listenText="Who bought it? You can skip this.">
-            <h1 className="question">{draft.payment === 'owed' ? 'Who still owes you?' : 'Who bought it?'}</h1>
-            <p className="lead">{draft.payment === 'owed' ? 'Write the name so you remember who owes you.' : 'This is optional. You can skip it.'}</p>
+          <Flow title={copy(data.language, 'whoBought')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'whoBought')}>
+            <h1 className="question">{draft.payment === 'owed' ? copy(data.language, 'whoOwes') : copy(data.language, 'whoBought')}</h1>
+            <p className="lead">{draft.payment === 'owed' ? copy(data.language, 'writeNameOwe') : copy(data.language, 'skipOptional')}</p>
             <div className="field">
               <label htmlFor="person">Name</label>
               <input id="person" className="input" placeholder="For example, Kofi" value={draft.person || ''} onChange={(event) => setDraft({ ...draft, person: event.target.value })} />
@@ -1835,23 +1974,24 @@ export default function App() {
                     go('review')
                     return
                   }
-                  go('date')
+                  setDraft({ ...draft, date: draft.date || todayISO() })
+                  go('review')
                 }}
               >
-                Next
+                {copy(data.language, 'next')}
               </Primary>
-              {draft.payment !== 'owed' && <Secondary onClick={() => { setDraft({ ...draft, person: '' }); go('date') }}>Skip</Secondary>}
+              {draft.payment !== 'owed' && <Secondary onClick={() => { setDraft({ ...draft, person: '', date: draft.date || todayISO() }); go('review') }}>{copy(data.language, 'skip')}</Secondary>}
             </div>
           </Flow>
         )
 
       case 'date':
         return (
-          <Flow title="Day" onBack={back} listening={listening} onListen={listen} listenText="When did this happen?">
-            <h1 className="question">When did this happen?</h1>
+          <Flow title={copy(data.language, 'dayLabel')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'whenHappened')}>
+            <h1 className="question">{copy(data.language, 'whenHappened')}</h1>
             <div className="stack">
-              <Choice icon={CalendarDays} title="Today" subtitle={formatDate(todayISO())} selected={draft.date === todayISO()} onClick={() => { setDraft({ ...draft, date: todayISO() }); go('note') }} />
-              <Choice icon={CalendarDays} title="Yesterday" subtitle={formatDate(todayISO(-1))} selected={draft.date === todayISO(-1)} onClick={() => { setDraft({ ...draft, date: todayISO(-1) }); go('note') }} />
+              <Choice icon={CalendarDays} title={copy(data.language, 'today')} subtitle={formatDate(todayISO())} selected={draft.date === todayISO()} onClick={() => { setDraft({ ...draft, date: todayISO() }); go('review') }} />
+              <Choice icon={CalendarDays} title={copy(data.language, 'yesterday')} subtitle={formatDate(todayISO(-1))} selected={draft.date === todayISO(-1)} onClick={() => { setDraft({ ...draft, date: todayISO(-1) }); go('review') }} />
             </div>
             <div className="field" style={{ marginTop: 16 }}>
               <label htmlFor="date">Or choose another day</label>
@@ -1864,7 +2004,7 @@ export default function App() {
                     setError('Please choose today or a day that has already passed.')
                     return
                   }
-                  go('note')
+                  go('review')
                 }}
               >
                 Next
@@ -1897,23 +2037,22 @@ export default function App() {
       case 'review': {
         const record = buildRecord()
         return (
-          <Flow title="Check your record" onBack={back} listening={listening} onListen={listen} listenText="Please check your record before you save it.">
-            <h1 className="question">Is this correct?</h1>
-            <p className="lead">Check the details before you save.</p>
+          <Flow title={copy(data.language, 'isCorrect')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'checkBeforeSave')}>
+            <h1 className="question">{copy(data.language, 'isCorrect')}</h1>
+            <p className="lead">{copy(data.language, 'checkBeforeSave')}</p>
             <ul className="review-list">
-              <li><span>Activity</span><strong>{typeTitle(record.type)}</strong></li>
-              <li><span>Details</span><strong>{record.item}</strong></li>
-              {record.quantity && <li><span>How many</span><strong>{record.quantity} {Number(record.quantity) === 1 && record.unit?.endsWith('s') ? record.unit.slice(0, -1) : record.unit}</strong></li>}
-              {record.amount !== null && <li><span>Amount</span><strong>{money(record.amount)}</strong></li>}
-              {record.type === 'sale' && <li><span>Payment</span><strong>{record.payment === 'owed' ? 'Still owes me' : record.payment === 'paid' ? 'Paid' : 'Not said yet'}</strong></li>}
-              {record.person && <li><span>{record.payment === 'owed' ? 'Who owes me' : 'Buyer'}</span><strong>{record.person}</strong></li>}
-              <li><span>Day</span><strong>{formatDate(record.date)}</strong></li>
+              <li><span>{copy(data.language, 'activity')}</span><strong>{typeTitle(record.type)}</strong></li>
+              <li><span>{copy(data.language, 'details')}</span><strong>{itemLabel(data.language, record.item) || record.item}</strong></li>
+              {record.quantity && <li><span>{copy(data.language, 'howManyLabel')}</span><strong>{record.quantity} {copy(data.language, record.unit || 'bags')}</strong></li>}
+              {record.amount !== null && <li><span>{copy(data.language, 'amountLabel')}</span><strong>{money(record.amount)}</strong></li>}
+              {record.type === 'sale' && <li><span>{copy(data.language, 'paymentLabel')}</span><strong>{record.payment === 'owed' ? copy(data.language, 'paidNo') : record.payment === 'paid' ? copy(data.language, 'paidYes') : 'Not said yet'}</strong></li>}
+              {record.person && <li><span>{record.payment === 'owed' ? copy(data.language, 'whoOwes') : copy(data.language, 'whoBought')}</span><strong>{record.person}</strong></li>}
+              <li><span>{copy(data.language, 'dayLabel')}</span><strong>{formatDate(record.date)}</strong></li>
               {record.note && <li><span>Note</span><strong>{record.note}</strong></li>}
-              <li><span>How it was recorded</span><strong>{record.evidence === 'digital' ? 'Text message or receipt' : 'You typed this'}</strong></li>
             </ul>
             <div style={{ marginTop: 14 }}>
-              <Notice icon={Lock} title="Private on this phone">
-                {data.sharing === 'allowed' ? 'You allowed sharing. This record can be sent when internet is available.' : 'This record stays private unless you choose to share it.'}
+              <Notice icon={Lock} title={copy(data.language, 'privatePhone')}>
+                {data.sharing === 'allowed' ? 'You allowed sharing. This record can be sent when internet is available.' : copy(data.language, 'staysPrivateUnless')}
               </Notice>
             </div>
             <div className="actions">
@@ -1927,9 +2066,10 @@ export default function App() {
                   saveRecord(record)
                 }}
               >
-                {record.editing ? 'Save changes' : 'Save record'}
+                {record.editing ? 'Save changes' : copy(data.language, 'saveRecord')}
               </Primary>
-              <Secondary onClick={back}>Go back and change</Secondary>
+              <Secondary onClick={() => go('date')}>{copy(data.language, 'changeDay')}</Secondary>
+              <Secondary onClick={() => go('note')}>{copy(data.language, 'addNote')}</Secondary>
             </div>
           </Flow>
         )
@@ -1950,34 +2090,31 @@ export default function App() {
 
       case 'saved':
         return (
-          <Flow title="Saved" listening={listening} onListen={listen} listenText="Your record is saved on this phone. You can see your activities.">
+          <Flow title={copy(data.language, 'done')} listening={listening} onListen={listen} listenText={copy(data.language, 'recordSaved')}>
             <div className="center-result">
               <div className="big-check"><Check size={52} aria-hidden="true" /></div>
-              <h1 className="question">{selectedRecord?.changed ? 'Your changes are saved' : 'Your record is saved'}</h1>
+              <h1 className="question">{selectedRecord?.changed ? 'Your changes are saved' : copy(data.language, 'recordSaved')}</h1>
               {selectedRecord && <p className="lead">{selectedRecord.title}{selectedRecord.amount !== null ? ` · ${money(selectedRecord.amount)}` : ''}</p>}
-              <p className="lead">This is saved on this phone.</p>
+              <p className="lead">This is saved on this phone. Today’s record is done.</p>
             </div>
-            <SaveStatus online={data.online} sharing={data.sharing} />
             <div className="actions">
-              <Primary onClick={() => resetTo('activities')}>See my activities</Primary>
-              <Secondary onClick={() => resetTo('home')}>Done</Secondary>
-              {selectedRecord?.type === 'sale' && <Secondary onClick={() => go('receipt')}><Receipt size={22} aria-hidden="true" /> Make a receipt</Secondary>}
-              <Secondary onClick={() => go('recordDetail')}>See this record</Secondary>
+              <Primary onClick={() => resetTo('home')}>{copy(data.language, 'done')}</Primary>
+              {selectedRecord?.type === 'sale' && <Secondary onClick={() => go('receipt')}><Receipt size={22} aria-hidden="true" /> {copy(data.language, 'makeReceipt')}</Secondary>}
             </div>
           </Flow>
         )
 
       case 'quietSaved':
         return (
-          <Flow title="Saved" listening={listening} onListen={listen} listenText="Saved. You had nothing to record today. That is fine.">
+          <Flow title={copy(data.language, 'done')} listening={listening} onListen={listen} listenText={copy(data.language, 'nothingFine')}>
             <div className="center-result">
               <div className="big-check"><Check size={52} aria-hidden="true" /></div>
-              <h1 className="question">Saved for today</h1>
-              <p className="lead">You had nothing to record today. That is fine.</p>
+              <h1 className="question">{copy(data.language, 'savedToday')}</h1>
+              <p className="lead">{copy(data.language, 'nothingFine')}</p>
             </div>
             <div className="actions">
-              <Primary onClick={() => resetTo('activities')}>See my activities</Primary>
-              <Secondary onClick={() => resetTo('home')}>Done</Secondary>
+              <Primary onClick={() => resetTo('activities')}>{copy(data.language, 'seeActivities')}</Primary>
+              <Secondary onClick={() => resetTo('home')}>{copy(data.language, 'done')}</Secondary>
             </div>
           </Flow>
         )
@@ -2026,11 +2163,11 @@ export default function App() {
 
       case 'records': {
         const filters = [
-          ['all', 'All'],
-          ['sale', 'Sales'],
-          ['purchase', 'Purchases'],
-          ['farm', 'Farm work'],
-          ['owed', 'Owed to me'],
+          ['all', copy(data.language, 'allFilter')],
+          ['sale', copy(data.language, 'sales')],
+          ['purchase', copy(data.language, 'purchases')],
+          ['farm', copy(data.language, 'farmWork')],
+          ['owed', copy(data.language, 'owedToMe')],
         ]
         const visible = data.records.filter((record) => {
           if (recordFilter === 'all') return true
@@ -2039,25 +2176,25 @@ export default function App() {
           return record.type === recordFilter
         })
         return (
-          <Flow title="Records" onBack={back} listening={listening} onListen={listen} listenText={`Records. Money in ${money(totals.received)}. Money out ${money(totals.spent)}. People still owe you ${money(totals.owed)}.`}>
-            <h1 className="question">Records</h1>
+          <Flow title={copy(data.language, 'records')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(data.language, 'records')}. ${copy(data.language, 'moneyIn')} ${money(totals.received)}. ${copy(data.language, 'moneyOut')} ${money(totals.spent)}. ${copy(data.language, 'stillOwed')} ${money(totals.owed)}.`}>
+            <h1 className="question">{copy(data.language, 'records')}</h1>
             <div className="product-pots" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
               <button type="button" className="product-pot" onClick={() => go('summary')}>
-                <span>Money in</span>
+                <span>{copy(data.language, 'moneyIn')}</span>
                 <strong>{money(totals.received)}</strong>
               </button>
               <button type="button" className="product-pot" onClick={() => go('summary')}>
-                <span>Money out</span>
+                <span>{copy(data.language, 'moneyOut')}</span>
                 <strong>{money(totals.spent)}</strong>
               </button>
               <button type="button" className="product-pot" onClick={() => setRecordFilter('owed')}>
-                <span>Still owed</span>
+                <span>{copy(data.language, 'stillOwed')}</span>
                 <strong>{money(totals.owed)}</strong>
               </button>
             </div>
-            <p className="product-note">Only this phone can see these.</p>
+            <p className="product-note">{copy(data.language, 'onlyThisPhone')}</p>
             <div className="actions" style={{ marginTop: 0 }}>
-              <Primary onClick={() => go('recordHub')}>Record something</Primary>
+              <Primary onClick={() => go('recordHub')}>{copy(data.language, 'recordSomething')}</Primary>
             </div>
             <div className="chips" style={{ margin: '0 0 16px' }} aria-label="Show records">
               {filters.map(([id, label]) => (
@@ -2065,7 +2202,7 @@ export default function App() {
               ))}
             </div>
             {visible.length === 0 ? (
-              <div className="card empty">There are no records here yet.</div>
+              <div className="card empty">{copy(data.language, 'noRecords')}</div>
             ) : (
               <div className="stack">
                 {visible.map((record) => (
@@ -2122,7 +2259,7 @@ export default function App() {
               {selectedRecord.person && <li><span>Person</span><strong>{selectedRecord.person}</strong></li>}
               <li><span>Day</span><strong>{formatDate(selectedRecord.date)}</strong></li>
               {selectedRecord.note && <li><span>Note</span><strong>{selectedRecord.note}</strong></li>}
-              <li><span>How it was saved</span><strong>{selectedRecord.evidence === 'digital' ? 'Text message or receipt' : selectedRecord.evidence === 'confirmed' ? 'Someone else confirmed this' : 'You typed this'}{selectedRecord.enteredBy ? ` · ${selectedRecord.enteredBy}` : ''}</strong></li>
+              <li><span>How it was saved</span><strong>{selectedRecord.evidence === 'digital' ? 'Text message or receipt' : selectedRecord.evidence === 'confirmed' ? 'Someone else confirmed this' : 'You wrote it'}{selectedRecord.enteredBy ? ` · ${selectedRecord.enteredBy}` : ''}</strong></li>
               <li><span>Who can see it</span><strong>{selectedRecord.sharing === 'shared' ? 'You allowed sharing' : 'Only this phone'}</strong></li>
               {selectedRecord.enteredBy && <li><span>Entered by</span><strong>{selectedRecord.enteredBy}</strong></li>}
               {selectedRecord.changed && <li><span>Corrected</span><strong>{formatDate(selectedRecord.changed)}</strong></li>}
@@ -2176,14 +2313,18 @@ export default function App() {
         )
 
       case 'profile': {
-        const parts = [
-          ['personal', 'Personal details', 'Name and age', User],
-          ['business', 'Business details', 'What work you do', Briefcase],
-          ['location', 'Where you work', 'Town and farm or business location', MapPin],
-          ['identity', 'Identity document', 'Ghana Card, only if a service needs it', FileText],
-          ['photo', 'Your photo', 'A clear photo of your face, if needed', Camera],
-          ['preferences', 'Sharing choices', 'Who can see your information', ShieldCheck],
+        const about = [
+          ['personal', copy(data.language, 'yourName'), data.profileDetails.fullName || data.name || copy(data.language, 'addWhenWant'), User],
+          ['business', copy(data.language, 'yourWork'), data.profile.business ? copy(data.language, data.business === 'trader' ? 'traderType' : data.business === 'service' ? 'serviceType' : data.business === 'other' ? 'otherBiz' : 'farmerType') : copy(data.language, 'businessHint'), Briefcase],
+          ['location', copy(data.language, 'yourTown'), data.profileDetails.town || copy(data.language, 'addWhenWant'), MapPin],
         ]
+        const later = [
+          ['identity', copy(data.language, 'ghanaCard'), copy(data.language, 'onlyIfService'), FileText],
+          ['photo', copy(data.language, 'yourPhoto'), copy(data.language, 'onlyIfPartner'), Camera],
+          ['preferences', copy(data.language, 'sharing'), data.sharing === 'allowed' ? 'You allowed sharing' : copy(data.language, 'stayPrivate'), ShieldCheck],
+        ]
+        const aboutDone = aboutYouParts(data).filter(Boolean).length
+        const next = nextAboutYou(data)
         const openPart = (id) => {
           if (id === 'preferences') go('sharing')
           else if (id === 'photo') go('photo')
@@ -2193,20 +2334,42 @@ export default function App() {
           }
         }
         return (
-          <Flow title="My profile" onBack={back} listening={listening} onListen={listen} listenText="My profile. Add only what you want. You can skip and come back.">
-            <h1 className="question">My profile</h1>
-            <p className="lead">Add only what you want. You can skip and come back.</p>
+          <Flow title={copy(data.language, 'myProfile')} onBack={back} listening={listening} onListen={listen} listenText={next ? `${copy(data.language, 'myProfile')}. ${aboutDone} ${copy(data.language, 'ofWord')} 3.` : copy(data.language, 'aboutSaved')}>
+            <h1 className="question">{copy(data.language, 'myProfile')}</h1>
+            <div className="profile-progress">
+              <strong>{aboutDone} {copy(data.language, 'ofWord')} 3</strong>
+              <div className="progress-track"><div className="progress-fill" style={{ width: `${(aboutDone / 3) * 100}%` }} /></div>
+              <p>{next ? next.detail : copy(data.language, 'aboutSaved')}</p>
+            </div>
+            {next && (
+              <div className="actions" style={{ marginTop: 0 }}>
+                <Primary onClick={() => openPart(next.id)}>{next.title}</Primary>
+              </div>
+            )}
+            <h2 className="section-title">{copy(data.language, 'aboutYou')}</h2>
             <div className="stack">
-              {parts.map(([id, title, subtitle, Icon]) => (
+              {about.map(([id, title, subtitle, Icon]) => (
+                <Choice
+                  key={id}
+                  icon={aboutYouParts(data)[about.findIndex((item) => item[0] === id)] ? CheckCircle2 : Icon}
+                  title={title}
+                  subtitle={subtitle}
+                  onClick={() => openPart(id)}
+                />
+              ))}
+            </div>
+            <h2 className="section-title">{copy(data.language, 'onlyIfPartner')}</h2>
+            <div className="stack">
+              {later.map(([id, title, subtitle, Icon]) => (
                 <Choice
                   key={id}
                   icon={data.profile[id] ? CheckCircle2 : Icon}
                   title={title}
-                  subtitle={data.profile[id] ? `Added. ${subtitle}` : `Not added yet. ${subtitle}`}
+                  subtitle={data.profile[id] ? `Added. ${subtitle}` : subtitle}
                   onClick={() => openPart(id)}
                 />
               ))}
-              <Choice icon={Smartphone} title="Settings" subtitle="PIN, text size, and log out" onClick={() => go('settings')} />
+              <Choice icon={Smartphone} title={copy(data.language, 'settings')} subtitle={copy(data.language, 'settingsHint')} onClick={() => go('settings')} />
             </div>
           </Flow>
         )
@@ -2218,8 +2381,11 @@ export default function App() {
         return (
           <Flow title="My profile" onBack={back} listening={listening} onListen={listen} listenText="Add your details. You can skip this and come back later.">
             <h1 className="question">
-              {part === 'personal' ? 'Personal details' : part === 'business' ? 'Business details' : part === 'location' ? 'Where do you work?' : 'Identity document'}
+              {part === 'personal' ? 'Your name' : part === 'business' ? 'Your work' : part === 'location' ? 'Where do you work?' : 'Ghana Card'}
             </h1>
+            {part === 'personal' && <p className="lead">Write the name you want Home to use. Age can wait.</p>}
+            {part === 'business' && <p className="lead">Choose your work. You can change it later.</p>}
+            {part === 'location' && <p className="lead">Write your town or community. You can skip this.</p>}
             {part === 'personal' && (
               <div className="stack">
                 <div className="field">
@@ -2227,7 +2393,7 @@ export default function App() {
                   <input id="fullName" className="input" value={details.fullName} onChange={(e) => update({ profileDetails: { ...details, fullName: e.target.value } })} />
                 </div>
                 <div className="field">
-                  <label htmlFor="age">Your age</label>
+                  <label htmlFor="age">Your age, if you want</label>
                   <input id="age" className="input" inputMode="numeric" value={details.age} onChange={(e) => update({ profileDetails: { ...details, age: e.target.value.replace(/\D/g, '').slice(0, 3) } })} />
                 </div>
               </div>
@@ -2275,13 +2441,20 @@ export default function App() {
               ) : (
                 <Primary
                   onClick={() => {
+                    if (part === 'personal' && !details.fullName.trim()) {
+                      setError('Write your name, or tap Skip for now.')
+                      return
+                    }
                     if (part === 'location' && !details.town.trim()) {
                       setError('Write the name of your town or community, or tap Skip for now.')
                       return
                     }
-                    update({ profile: { ...data.profile, [part]: true } })
+                    update({
+                      name: part === 'personal' ? details.fullName.trim() : data.name,
+                      profile: { ...data.profile, [part]: true },
+                    })
                     setDraft({ ...draft, cardTaken: false })
-                    setToast(part === 'identity' ? 'Ghana Card photo saved.' : 'Saved.')
+                    setToast(part === 'identity' ? 'Ghana Card photo saved.' : part === 'personal' ? 'Saved. Home can greet you now.' : 'Saved.')
                     back()
                   }}
                 >
@@ -2333,13 +2506,13 @@ export default function App() {
 
       case 'group':
         return (
-          <Flow title="Cooperatives" onBack={back} listening={listening} onListen={listen} listenText="Cooperatives. Joining a group is your choice. Your records stay private.">
-            <h1 className="question">Cooperatives</h1>
+          <Flow title={copy(data.language, 'cooperatives')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'joiningChoice')}>
+            <h1 className="question">{copy(data.language, 'cooperatives')}</h1>
             {data.membership === 'member' ? (
               <MemberGroup data={data} update={update} go={go} />
             ) : (
               <>
-                <p className="lead">{data.membership === 'requested' ? 'Waiting for the leader.' : 'Joining is your choice.'}</p>
+                <p className="lead">{data.membership === 'requested' ? copy(data.language, 'notYet') : copy(data.language, 'joiningChoice')}</p>
                 {data.membership === 'requested' && (
                   <div style={{ marginBottom: 14 }}>
                     <Notice tone="warning" icon={CalendarDays} title="Waiting for the group leader">
@@ -2348,12 +2521,12 @@ export default function App() {
                   </div>
                 )}
                 <div className="stack">
-                  <Choice icon={Users} title="A group near me" subtitle="Afram Plains Farmers Group" onClick={() => go('groupDetails')} />
-                  <Choice icon={UserPlus} title="I have a code" subtitle="Enter the code from your leader" onClick={() => go('inviteCode')} />
+                  <Choice icon={Users} title={copy(data.language, 'groupNear')} subtitle="Afram Plains Farmers Group" onClick={() => go('groupDetails')} />
+                  <Choice icon={UserPlus} title={copy(data.language, 'iHaveCode')} subtitle={copy(data.language, 'codeFromLeader')} onClick={() => go('inviteCode')} />
                   <Choice
                     icon={ClipboardList}
-                    title="I want to lead a group"
-                    subtitle={data.leaderStatus === 'waiting' ? 'LbH is checking your request' : 'Ask LbH if you can lead'}
+                    title={copy(data.language, 'wantLead')}
+                    subtitle={data.leaderStatus === 'waiting' ? 'LbH is checking your request' : copy(data.language, 'askIfLead')}
                     onClick={() => go(data.leaderStatus === 'none' ? 'leaderApply' : 'leaderStatus')}
                   />
                 </div>
@@ -2511,10 +2684,10 @@ export default function App() {
       case 'wallet': {
         const wallet = walletState(data)
         return (
-          <Flow title="Wallet" onBack={back} listening={listening} onListen={listen} listenText={`Wallet. You have ${money(wallet.individual + wallet.group)}. ${money(wallet.individual)} is money you keep. ${money(wallet.group)} is group money. You can put money in or take money out.`}>
-            <h1 className="question">Wallet</h1>
+          <Flow title={copy(data.language, 'wallet')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(data.language, 'wallet')}. ${copy(data.language, 'moneyYouHave')} ${money(wallet.individual + wallet.group)}.`}>
+            <h1 className="question">{copy(data.language, 'wallet')}</h1>
             <div className="product-hero">
-              <span>{data.online ? 'Money you have' : 'Last money counted'}</span>
+              <span>{data.online ? copy(data.language, 'moneyYouHave') : 'Last money counted'}</span>
               <strong>{money(wallet.individual + wallet.group)}</strong>
             </div>
             {!data.online && (
@@ -2526,20 +2699,23 @@ export default function App() {
             )}
             <div className="product-pots">
               <button type="button" className="product-pot" onClick={() => go('walletIndividual')}>
-                <span>Money I keep</span>
+                <span>{copy(data.language, 'moneyIKeep')}</span>
                 <strong>{money(wallet.individual)}</strong>
               </button>
-              <button type="button" className="product-pot" onClick={() => go('walletGroup')}>
-                <span>Group money</span>
-                <strong>{money(wallet.group)}</strong>
-              </button>
+              {(data.membership === 'member' || wallet.group > 0) && (
+                <button type="button" className="product-pot" onClick={() => go('walletGroup')}>
+                  <span>Group money</span>
+                  <strong>{money(wallet.group)}</strong>
+                </button>
+              )}
             </div>
             <div className="product-actions-row">
-              <Primary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'save' }); go('walletAmount') }}>Put money in</Primary>
-              <Secondary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'withdraw' }); go('walletAmount') }}>Take money out</Secondary>
+              <Primary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'save' }); go('walletAmount') }}>{copy(data.language, 'putMoneyIn')}</Primary>
+              <Secondary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'withdraw' }); go('walletAmount') }}>{copy(data.language, 'takeMoneyOut')}</Secondary>
             </div>
-            <h2 className="section-title">Latest</h2>
+            <h2 className="section-title">{copy(data.language, 'latest')}</h2>
             <div className="stack">
+              {wallet.history.length === 0 && <div className="card empty">{copy(data.language, 'nothingYet')}</div>}
               {wallet.history.slice(0, 3).map((item) => (
                 <div className="record" key={item.id}>
                   <span className="choice-icon"><Coins size={26} aria-hidden="true" /></span>
@@ -2552,9 +2728,11 @@ export default function App() {
               ))}
             </div>
             <div className="stack" style={{ marginTop: 14 }}>
-              <Choice icon={HandCoins} title="Group dues" subtitle={wallet.duesStatus === 'paid' ? 'Paid' : wallet.duesStatus === 'waiting' ? 'Waiting for internet' : 'GH₵20 due on 31 Dec'} onClick={() => go('walletDues')} />
-              <Choice icon={Receipt} title="See what happened" onClick={() => go('walletHistory')} />
-              <Choice icon={Coins} title="Money I want to keep" subtitle={money(wallet.goal)} onClick={() => { setDraft({ ...draft, walletAmount: String(wallet.goal), walletAction: 'goal' }); go('walletGoal') }} />
+              {data.membership === 'member' && (
+                <Choice icon={HandCoins} title="Group dues" subtitle={wallet.duesStatus === 'paid' ? 'Paid' : wallet.duesStatus === 'waiting' ? 'Waiting for internet' : 'GH₵20 due on 31 Dec'} onClick={() => go('walletDues')} />
+              )}
+              <Choice icon={Receipt} title={copy(data.language, 'seeWhatHappened')} onClick={() => go('walletHistory')} />
+              <Choice icon={Coins} title={copy(data.language, 'moneyIWantToKeep')} subtitle={wallet.goal ? money(wallet.goal) : copy(data.language, 'setIfWant')} onClick={() => { setDraft({ ...draft, walletAmount: String(wallet.goal || ''), walletAction: 'goal' }); go('walletGoal') }} />
             </div>
           </Flow>
         )
@@ -2659,17 +2837,31 @@ export default function App() {
 
       case 'walletLoans': {
         const wallet = walletState(data)
+        const left = loanLeft(wallet)
+        if (wallet.loanStatus === 'none' && left === 0) {
+          return (
+            <Flow title="Loans" onBack={back} listening={listening} onListen={listen} listenText="You have no loan to pay. Asking is not approval. The lender decides.">
+              <h1 className="question">Loans</h1>
+              <p className="lead">You have nothing to pay.</p>
+              <p className="product-note">The lender decides. Asking is not approval.</p>
+              <div className="actions">
+                <Primary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? 'See my loan request' : 'Ask about a loan'}</Primary>
+                <Secondary onClick={back}>Go back</Secondary>
+              </div>
+            </Flow>
+          )
+        }
         return (
           <Flow title="Loans" onBack={back} listening={listening} onListen={listen} listenText="Loans. See the amount, the days to pay, and the payments already made. The lender decides on a loan request.">
             <h1 className="question">Loans</h1>
             <ul className="review-list">
               <li><span>Loan</span><strong>Sample loan</strong></li>
               <li><span>Amount borrowed</span><strong>{money(600)}</strong></li>
-              <li><span>Still to pay</span><strong>{money(wallet.loanRemaining ?? 450)}</strong></li>
-              <li><span>Next payment</span><strong>{(wallet.loanRemaining ?? 450) === 0 ? 'None' : `${money(50)} on 5 Jan 2027`}</strong></li>
+              <li><span>Still to pay</span><strong>{money(left)}</strong></li>
+              <li><span>Next payment</span><strong>{left === 0 ? 'None' : `${money(50)} on 5 Jan 2027`}</strong></li>
               <li><span>Lender</span><strong>The lender</strong></li>
               <li><span>How you pay</span><strong>Sample: {money(50)} on each payment day</strong></li>
-              <li><span>Status</span><strong>{(wallet.loanRemaining ?? 450) === 0 ? 'Fully paid' : 'Paying back'}</strong></li>
+              <li><span>Status</span><strong>{left === 0 ? 'Fully paid' : 'Paying back'}</strong></li>
             </ul>
             <h2 className="section-title">Payment days</h2>
             <ul className="review-list">
@@ -2680,7 +2872,7 @@ export default function App() {
             </ul>
             <p className="hint" style={{ marginTop: 10 }}>Sample loan details for this demo.</p>
             <div className="actions">
-              {(wallet.loanRemaining ?? 450) > 0 && !wallet.repaidNext && (
+              {left > 0 && !wallet.repaidNext && (
                 <Primary onClick={() => { setDraft({ ...draft, walletAmount: '50', walletTarget: 'loan', walletAction: 'repay' }); go('walletReview') }}>Pay GH₵50 back</Primary>
               )}
               <Secondary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? 'See my loan request' : 'Ask about a loan'}</Secondary>
@@ -2807,7 +2999,7 @@ export default function App() {
                     individual: action === 'save' && draft.walletTarget !== 'group' ? wallet.individual + amount : action === 'withdraw' ? Math.max(0, wallet.individual - amount) : wallet.individual,
                     group: action === 'save' && draft.walletTarget === 'group' ? wallet.group + amount : wallet.group,
                     duesStatus: action === 'dues' ? 'paid' : wallet.duesStatus,
-                    loanRemaining: action === 'repay' ? Math.max(0, (wallet.loanRemaining ?? 450) - amount) : (wallet.loanRemaining ?? 450),
+                    loanRemaining: action === 'repay' ? Math.max(0, loanLeft(wallet) - amount) : loanLeft(wallet),
                     repaidNext: action === 'repay' ? true : wallet.repaidNext,
                     checkedAt: 'Just now',
                     history: [{ id: reference, title: action === 'dues' ? 'Group dues paid' : action === 'repay' ? 'Loan payment' : action === 'withdraw' ? 'Money taken out' : draft.walletTarget === 'group' ? 'Group money put in' : 'Money put in', amount, date: todayISO(), status: 'Confirmed', kind: action === 'repay' ? 'loan' : action === 'dues' ? 'dues' : action === 'withdraw' ? 'individual' : draft.walletTarget }, ...wallet.history],
@@ -3114,20 +3306,20 @@ export default function App() {
 
       case 'stock':
         return (
-          <Flow title="Warehouse" onBack={back} listening={listening} onListen={listen} listenText="Warehouse. This is what you still have. It comes from what you bought, harvested, and sold.">
-            <h1 className="question">Warehouse</h1>
+          <Flow title={copy(data.language, 'warehouse')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'stillHave')}>
+            <h1 className="question">{copy(data.language, 'warehouse')}</h1>
             <div className="product-hero">
-              <span>What you still have</span>
+              <span>{copy(data.language, 'stillHave')}</span>
               <strong>{stockRows.filter((row) => !row.incomplete).length}</strong>
-              <span>{stockRows.some((row) => row.incomplete) ? 'Some stock still needs a count' : stockRows.filter((row) => !row.incomplete).length === 1 ? 'thing counted' : 'things counted'}</span>
+              <span>{stockRows.some((row) => row.incomplete) ? copy(data.language, 'needsCount') : copy(data.language, 'whatYouHave')}</span>
             </div>
             <div className="actions" style={{ marginTop: 0 }}>
-              <Primary onClick={() => startActivity('purchase')}>I bought stock</Primary>
-              <Secondary onClick={() => startActivity('sale')}>I sold stock</Secondary>
-              {data.business === 'farmer' && <Secondary onClick={() => startActivity('harvested')}>I harvested</Secondary>}
+              <Primary onClick={() => startActivity('purchase')}>{copy(data.language, 'boughtStock')}</Primary>
+              <Secondary onClick={() => startActivity('sale')}>{copy(data.language, 'soldStock')}</Secondary>
+              {data.business === 'farmer' && <Secondary onClick={() => startActivity('harvested')}>{copy(data.language, 'iHarvestedStock')}</Secondary>}
             </div>
             {stockRows.length === 0 ? (
-              <div className="card empty">Nothing here yet.</div>
+              <div className="card empty">{copy(data.language, 'nothingHere')}</div>
             ) : (
               <div className="stack">
                 {stockRows.map((row) => (
@@ -3142,16 +3334,16 @@ export default function App() {
                       }}
                     >
                       <div className="stock-left">
-                        <span>{row.item}</span>
-                        <strong>Add what came in</strong>
+                        <span>{itemLabel(data.language, row.item)}</span>
+                        <strong>{copy(data.language, 'addWhatCameIn')}</strong>
                       </div>
-                      <span>Sold, but not counted yet</span>
+                      <span>{copy(data.language, 'notCounted')}</span>
                     </button>
                   ) : (
                     <div className="summary-box" key={row.item}>
                       <div className="stock-left">
-                        <span>{row.item}</span>
-                        <strong>{`${row.left} ${Number(row.left) === 1 && row.unit?.endsWith('s') ? row.unit.slice(0, -1) : row.unit || ''}`.trim()}</strong>
+                        <span>{itemLabel(data.language, row.item)}</span>
+                        <strong>{`${row.left} ${copy(data.language, row.unit || 'bags')}`.trim()}</strong>
                       </div>
                       <span>Came in {row.inQty} · Sold {row.outQty}</span>
                     </div>
@@ -3237,20 +3429,20 @@ export default function App() {
 
       case 'learning':
         return (
-          <Flow title="Skill Acquisition" onBack={back} listening={listening} onListen={listen} listenText="Skill Acquisition. Open a short lesson. You can listen, then try it.">
-            <h1 className="question">Skill Acquisition</h1>
-            <p className="lead">{(data.lessonsDone || []).length} of 3 finished.</p>
+          <Flow title={copy(data.language, 'lessons')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'shortLessons')}>
+            <h1 className="question">{copy(data.language, 'lessons')}</h1>
+            <p className="lead">{(data.lessonsDone || []).length} / 3</p>
             <div className="stack">
               {[
-                ['l1', 'How to record a sale', 'Three short steps'],
-                ['l2', 'Remember who owes you', 'Mark a sale that is not paid yet'],
-                ['l3', 'Why people work in a group', 'How a group can help members'],
+                ['l1', copy(data.language, 'lessonSale'), copy(data.language, 'lessonSaleHint')],
+                ['l2', copy(data.language, 'lessonOwe'), copy(data.language, 'lessonOweHint')],
+                ['l3', copy(data.language, 'lessonGroup'), copy(data.language, 'lessonGroupHint')],
               ].map(([id, title, subtitle]) => (
                 <Choice
                   key={id}
                   icon={data.lessonsDone.includes(id) ? CheckCircle2 : BookOpen}
                   title={title}
-                  subtitle={data.lessonsDone.includes(id) ? `Finished · ${subtitle}` : `Listen · ${subtitle}`}
+                  subtitle={data.lessonsDone.includes(id) ? `${copy(data.language, 'done')} · ${subtitle}` : `${copy(data.language, 'listen')} · ${subtitle}`}
                   onClick={() => { setDraft({ ...draft, lesson: id, lessonTitle: title }); go('lesson') }}
                 />
               ))}
@@ -3400,18 +3592,15 @@ export default function App() {
 
       case 'settings':
         return (
-            <Flow title="Settings" onBack={back} listening={listening} onListen={listen} listenText="Settings. You can make the text bigger, change your PIN, or log out. To change light or dark mode, tap the sun or moon at the top.">
-            <h1 className="question">Settings</h1>
+            <Flow title={copy(data.language, 'settings')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'settingsHint')}>
+            <h1 className="question">{copy(data.language, 'settings')}</h1>
             <div className="stack">
-              <Choice icon={data.lightMode ? Moon : Sun} title={data.lightMode ? 'Use dark mode' : 'Use light mode'} subtitle={data.lightMode ? 'Black background and white text' : 'White background and black text'} onClick={() => { update({ lightMode: !data.lightMode }); setToast(data.lightMode ? 'Dark mode is on.' : 'Light mode is on.') }} />
-              <Choice icon={FileText} title={data.largeText ? 'Use normal text size' : 'Make text bigger'} subtitle={data.largeText ? 'Bigger text is on' : 'Easier to read'} onClick={() => update({ largeText: !data.largeText })} />
-              <Choice icon={data.online ? Wifi : WifiOff} title={data.online ? 'Internet is on' : 'No internet'} subtitle="See how your records are saved" onClick={() => go('connection')} />
-              <Choice icon={BookOpen} title={`Language: ${data.language || 'English'}`} subtitle="Choose the language for CAPTR" onClick={() => go('language')} />
-              <Choice icon={Briefcase} title="My type of business" subtitle="Farmer, trader, or work for people" onClick={() => go('businessType')} />
-              <Choice icon={ShieldCheck} title="Sharing my information" onClick={() => go('sharing')} />
-              <Choice icon={CalendarDays} title={data.reminder ? 'Daily reminder is on' : 'Remind me to record'} subtitle={data.reminder ? 'Tap to turn the reminder off' : 'A quiet reminder to save your records'} onClick={() => { update({ reminder: !data.reminder }); setToast(data.reminder ? 'Reminder turned off.' : 'Reminder turned on.') }} />
-              <Choice icon={Lock} title="Change my PIN" subtitle="Choose a new 4 number PIN" onClick={() => { setDraft({ pinPurpose: 'change' }); setPinEntry(''); go('unlock') }} />
-              <Choice icon={Smartphone} title="Log out" subtitle="Your saved records stay on this phone" onClick={() => { update({ signedIn: false }); setDraft({}); setSessionOpen(false); setPinEntry(''); resetTo('welcome') }} />
+              <Choice icon={BookOpen} title={copy(data.language, 'language')} subtitle={languageName(data.language)} onClick={() => go('language')} />
+              <Choice icon={FileText} title={data.largeText ? copy(data.language, 'normalText') : copy(data.language, 'makeTextBigger')} subtitle={data.largeText ? copy(data.language, 'biggerOn') : copy(data.language, 'easierToRead')} onClick={() => update({ largeText: !data.largeText })} />
+              <Choice icon={Briefcase} title={copy(data.language, 'myBusinessType')} subtitle={copy(data.language, 'businessHint')} onClick={() => go('businessType')} />
+              <Choice icon={ShieldCheck} title={copy(data.language, 'shareInfo')} onClick={() => go('sharing')} />
+              <Choice icon={Lock} title={copy(data.language, 'changePin')} subtitle={copy(data.language, 'newPinHint')} onClick={() => { setDraft({ pinPurpose: 'change' }); setPinEntry(''); go('unlock') }} />
+              <Choice icon={Smartphone} title={copy(data.language, 'logOut')} subtitle={copy(data.language, 'recordsStay')} onClick={() => { update({ signedIn: false }); setDraft({}); setSessionOpen(false); setPinEntry(''); resetTo('welcome') }} />
             </div>
             <div style={{ marginTop: 14 }}>
               <Notice icon={ShieldCheck} title="If this phone is lost">
@@ -3984,20 +4173,41 @@ export default function App() {
           </Flow>
         )
 
-      case 'language':
+      case 'language': {
+        const currentLanguage = data.language || 'English'
+        const chooseLanguage = (item) => {
+          update({ language: item.id })
+          setToast(item.id === 'Twi' ? 'Kasa no yɛ Twi.' : `Language set to ${item.name}.`)
+          back()
+        }
+        const renderLanguage = (item) => (
+          <Choice
+            key={item.id}
+            icon={BookOpen}
+            title={item.name}
+            subtitle={item.ready ? copy(currentLanguage, 'languageReady') : copy(currentLanguage, 'languageSaved')}
+            selected={currentLanguage === item.id}
+            onClick={() => chooseLanguage(item)}
+          />
+        )
         return (
-          <Flow title="Language" onBack={back} listening={listening} onListen={listen} listenText="Choose the language for CAPTR. English is available now.">
-            <h1 className="question">Choose a language</h1>
+          <Flow title={copy(currentLanguage, 'language')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(currentLanguage, 'chooseLanguage')}. ${copy(currentLanguage, 'languageLead')}`}>
+            <h1 className="question">{copy(currentLanguage, 'chooseLanguage')}</h1>
+            <p className="lead">{copy(currentLanguage, 'languageLead')}</p>
             <div className="stack">
-              <Choice icon={BookOpen} title="English" subtitle="Available now" selected={(data.language || 'English') === 'English'} onClick={() => { update({ language: 'English' }); setToast('Language set to English.'); back() }} />
+              {APP_LANGUAGES.filter((item) => item.group === 'ghana').map(renderLanguage)}
             </div>
-            <div style={{ marginTop: 14 }}>
-              <Notice icon={BookOpen} title="Other languages">
-                Other languages will be added after testing with local speakers.
-              </Notice>
-            </div>
+            {['south', 'east', 'west', 'north'].map((group) => (
+              <div key={group}>
+                <h2 className="section-title">{copy(currentLanguage, group)}</h2>
+                <div className="stack">
+                  {APP_LANGUAGES.filter((item) => item.group === group).map(renderLanguage)}
+                </div>
+              </div>
+            ))}
           </Flow>
         )
+      }
 
       case 'leaderSupport':
         return (
@@ -4064,26 +4274,32 @@ export default function App() {
 
       case 'requests':
         return (
-          <Flow title="Requests" onBack={back} listening={listening} onListen={listen} listenText="Requests. Choose what you need. A partner decides. Asking does not mean it is approved.">
-            <h1 className="question">Requests</h1>
-            <p className="product-note">Asking is not approval. A partner decides.</p>
+          <Flow title={copy(data.language, 'requests')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'askingNotApproval')}>
+            <h1 className="question">{copy(data.language, 'requests')}</h1>
+            <p className="product-note">{copy(data.language, 'askingNotApproval')}</p>
             <div className="stack">
-              {REQUEST_TYPES.map((item) => (
+              {[
+                ['loan', 'aLoan', 'loanHint', HandCoins],
+                ['tractor', 'tractorHelp', 'tractorHint', Wrench],
+                ['inputs', 'supplies', 'suppliesHint', Package],
+                ['insurance', 'insurance', 'insuranceHint', ShieldCheck],
+                ['other', 'otherHelp', 'otherHelpHint', CircleHelp],
+              ].map(([id, titleKey, hintKey, Icon]) => (
                 <Choice
-                  key={item.id}
-                  icon={item.icon}
-                  title={item.title}
-                  subtitle={item.subtitle}
+                  key={id}
+                  icon={Icon}
+                  title={copy(data.language, titleKey)}
+                  subtitle={copy(data.language, hintKey)}
                   onClick={() => {
-                    setDraft({ ...draft, requestType: item.id, serviceId: item.id, walletAmount: '' })
-                    go(item.id === 'loan' ? 'serviceLoanAmount' : 'serviceRequestConfirm')
+                    setDraft({ ...draft, requestType: id, serviceId: id, walletAmount: '' })
+                    go(id === 'loan' ? 'serviceLoanAmount' : 'serviceRequestConfirm')
                   }}
                 />
               ))}
             </div>
-            <h2 className="section-title">What you asked for</h2>
+            <h2 className="section-title">{copy(data.language, 'whatYouAsked')}</h2>
             <div className="stack">
-              {(data.serviceRequests || []).length === 0 && <div className="card empty">You have not asked for anything yet.</div>}
+              {(data.serviceRequests || []).length === 0 && <div className="card empty">{copy(data.language, 'nothingAsked')}</div>}
               {(data.serviceRequests || []).map((item) => (
                 <div className="summary-box" key={item.id}>
                   <span>{item.title}</span>
@@ -4097,7 +4313,7 @@ export default function App() {
 
       case 'credit': {
         const wallet = walletState(data)
-        const left = wallet.loanRemaining ?? 450
+        const left = loanLeft(wallet)
         const paid = Math.max(0, 600 - left)
         const days = [
           ['5 Dec 2026', true],
@@ -4105,11 +4321,27 @@ export default function App() {
           ['27 Dec 2026', true],
           ['5 Jan 2027', Boolean(wallet.repaidNext) || left === 0],
         ]
+        if (wallet.loanStatus === 'none' && left === 0) {
+          return (
+            <Flow title={copy(data.language, 'credit')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(data.language, 'credit')}. ${copy(data.language, 'nothingToPay')} ${copy(data.language, 'lenderDecides')}`}>
+              <h1 className="question">{copy(data.language, 'credit')}</h1>
+              <div className="product-hero">
+                <span>{copy(data.language, 'stillToPay')}</span>
+                <strong>{money(0)}</strong>
+                <span>{copy(data.language, 'nothingToPay')}</span>
+              </div>
+              <p className="product-note">{copy(data.language, 'lenderDecides')}</p>
+              <div className="actions">
+                <Primary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? `Request waiting · ${money(wallet.loanRequest)}` : copy(data.language, 'askAboutCredit')}</Primary>
+              </div>
+            </Flow>
+          )
+        }
         return (
-          <Flow title="Credit" onBack={back} listening={listening} onListen={listen} listenText={`Credit. You still have ${money(left)} to pay. You have paid ${money(paid)}. ${left === 0 ? 'This loan is paid.' : `Next payment ${money(50)} on 5 January 2027.`} The lender decides.`}>
-            <h1 className="question">Credit</h1>
+          <Flow title={copy(data.language, 'credit')} onBack={back} listening={listening} onListen={listen} listenText={`${copy(data.language, 'credit')}. ${copy(data.language, 'stillToPay')} ${money(left)}.`}>
+            <h1 className="question">{copy(data.language, 'credit')}</h1>
             <div className="product-hero">
-              <span>Still to pay</span>
+              <span>{copy(data.language, 'stillToPay')}</span>
               <strong>{money(left)}</strong>
               <span>{left === 0 ? 'Paid.' : `Next: ${money(50)} on 5 Jan 2027`}</span>
             </div>
@@ -4134,9 +4366,9 @@ export default function App() {
                 <li key={day}><span>{day} · {money(50)}</span><strong>{done ? 'Paid' : 'Coming up'}</strong></li>
               ))}
             </ul>
-            <p className="product-note">The lender decides. Asking is not approval.</p>
+            <p className="product-note">{copy(data.language, 'lenderDecides')}</p>
             <div className="actions">
-              <Secondary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? `Request waiting · ${money(wallet.loanRequest)}` : 'Ask about credit'}</Secondary>
+              <Secondary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? `Request waiting · ${money(wallet.loanRequest)}` : copy(data.language, 'askAboutCredit')}</Secondary>
             </div>
           </Flow>
         )
@@ -4144,33 +4376,33 @@ export default function App() {
 
       case 'connect':
         return (
-          <Flow title="Connect" onBack={back} listening={listening} onListen={listen} listenText="Connect. Choose who you want to reach. You can ask someone to call you.">
-            <h1 className="question">Connect</h1>
+          <Flow title={copy(data.language, 'connect')} onBack={back} listening={listening} onListen={listen} listenText={copy(data.language, 'talkSomeone')}>
+            <h1 className="question">{copy(data.language, 'connect')}</h1>
             <div className="stack">
-              <Choice icon={Users} title="My field officer" subtitle="Ask for a call" onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }} />
-              <Choice icon={Handshake} title="My group leader" subtitle="A problem with the group" onClick={() => { setDraft({ helpTopic: 'A problem with my group' }); go('helpCall') }} />
-              <Choice icon={Phone} title="LbH" subtitle="Help with CAPTR or my phone" onClick={() => go('help')} />
-              <Choice icon={Users} title="My cooperative" subtitle="Open my group" onClick={() => go('group')} />
+              <Choice icon={Users} title={copy(data.language, 'myOfficer')} subtitle={copy(data.language, 'askForCall')} onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }} />
+              <Choice icon={Handshake} title={copy(data.language, 'myLeader')} subtitle={copy(data.language, 'groupProblem')} onClick={() => { setDraft({ helpTopic: 'A problem with my group' }); go('helpCall') }} />
+              <Choice icon={Phone} title={copy(data.language, 'lbhHelp')} subtitle={copy(data.language, 'lbhHint')} onClick={() => go('help')} />
+              <Choice icon={Users} title={copy(data.language, 'myCoop')} subtitle={copy(data.language, 'openMyGroup')} onClick={() => go('group')} />
             </div>
           </Flow>
         )
 
       case 'surveys': {
         const questions = [
-          ['What do you sell most?', ['Maize', 'Cassava', 'Yam', 'Something else']],
-          ['Who buys from you?', ['People near me', 'A trader', 'A company', 'Someone else']],
-          ['How many days did you work this week?', ['1 or 2 days', '3 or 4 days', '5 to 7 days']],
-          ['Do you need supplies?', ['Yes', 'No']],
-          ['Do you want a field visit?', ['Yes', 'No']],
+          [copy(data.language, 'sellMost'), [copy(data.language, 'maize'), copy(data.language, 'cassava'), copy(data.language, 'yam'), copy(data.language, 'somethingElse')]],
+          [copy(data.language, 'whoBuys'), [copy(data.language, 'peopleNear'), copy(data.language, 'aTrader'), copy(data.language, 'aCompany'), copy(data.language, 'someoneElse')]],
+          [copy(data.language, 'daysWorked'), [copy(data.language, 'days12'), copy(data.language, 'days34'), copy(data.language, 'days57')]],
+          [copy(data.language, 'needSupplies'), [copy(data.language, 'yes'), copy(data.language, 'no')]],
+          [copy(data.language, 'wantVisit'), [copy(data.language, 'yes'), copy(data.language, 'no')]],
         ]
         const step = Math.min(Number(draft.surveyStep || 0), questions.length - 1)
         const answers = draft.surveyAnswers || []
         return (
-          <Flow title="Surveys" onBack={back} listening={listening} onListen={listen} listenText={data.surveyDone ? 'Survey finished. Your answers are saved on this phone.' : `Surveys. Question ${step + 1} of 5. ${questions[step][0]}`}>
-            <h1 className="question">Surveys</h1>
+          <Flow title={copy(data.language, 'surveys')} onBack={back} listening={listening} onListen={listen} listenText={data.surveyDone ? copy(data.language, 'surveyThanks') : `${copy(data.language, 'questionOf')} ${step + 1}. ${questions[step][0]}`}>
+            <h1 className="question">{copy(data.language, 'surveys')}</h1>
             {data.surveyDone ? (
               <>
-                <Notice icon={CheckCircle2} title="Survey finished">Thank you. Your answers are saved on this phone.</Notice>
+                <Notice icon={CheckCircle2} title={copy(data.language, 'surveyDone')}>{copy(data.language, 'surveyThanks')}</Notice>
                 <div className="stack" style={{ marginTop: 14 }}>
                   {(data.surveyAnswers || answers).map((answer, index) => (
                     <div className="summary-box" key={questions[index][0]}>
@@ -4182,7 +4414,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <span className="step">Question {step + 1} of 5</span>
+                <span className="step">{copy(data.language, 'questionOf')} {step + 1} {copy(data.language, 'ofWord')} 5</span>
                 <h2 className="question" style={{ fontSize: 26 }}>{questions[step][0]}</h2>
                 <div className="stack" style={{ marginTop: 14 }}>
                   {questions[step][1].map((answer) => (
@@ -4283,6 +4515,7 @@ export default function App() {
 
   return (
     <ThemeToggleContext.Provider value={{ light: Boolean(data.lightMode), toggle: () => update((current) => ({ lightMode: !current.lightMode })) }}>
+    <LanguageContext.Provider value={data.language || 'English'}>
     <div className={`app-shell${showSidebar ? ' with-sidebar' : ''}${isWelcome ? ' welcome-shell' : ''}`}>
       {showSidebar && (
         <aside className={`app-sidebar${menuOpen ? ' open' : ''}`} aria-label="CAPTR menu">
@@ -4353,7 +4586,7 @@ export default function App() {
         <button type="button" className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />
       )}
 
-      <main className={`app-main${data.largeText ? ' large-text' : ''}${['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready', 'businessType'].includes(screen) ? ' auth-main' : ''}`} aria-label="CAPTR">
+      <main className={`app-main${data.largeText ? ' large-text' : ''}${['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready', 'businessType', 'replaceAccount'].includes(screen) ? ' auth-main' : ''}`} aria-label="CAPTR">
         {isWelcome && (
           <TopBar title="" listening={listening} onListen={() => listen()} />
         )}
@@ -4370,21 +4603,22 @@ export default function App() {
           <nav className="bottom-nav farmer-nav" aria-label="Main">
             <button type="button" className="nav-item" aria-current={navTarget === 'home' ? 'page' : undefined} onClick={() => resetTo('home')}>
               <Home aria-hidden="true" />
-              Home
+              {copy(data.language, 'home')}
             </button>
             <button type="button" className="nav-item" aria-current={navTarget === 'activities' ? 'page' : undefined} onClick={() => resetTo('activities')}>
-              <CalendarDays aria-hidden="true" />
-              Activities
+              <ListChecks aria-hidden="true" />
+              {copy(data.language, 'activities')}
             </button>
             <button type="button" className="nav-item" aria-current={navTarget === 'products' ? 'page' : undefined} onClick={() => resetTo('products')}>
               <Grid2X2 aria-hidden="true" />
-              Products
+              {copy(data.language, 'products')}
             </button>
           </nav>
         )}
         {toast && <div className="toast" role="status">{toast}</div>}
       </main>
     </div>
+    </LanguageContext.Provider>
     </ThemeToggleContext.Provider>
   )
 }
@@ -4408,8 +4642,13 @@ function stockFromRecords(records) {
   }))
 }
 
-function greeting() {
+function greeting(language = 'English') {
   const hour = new Date().getHours()
+  if (language === 'Twi') {
+    if (hour < 12) return 'Maakye'
+    if (hour < 17) return 'Maaha'
+    return 'Maadwo'
+  }
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
   return 'Good evening'
@@ -4479,16 +4718,27 @@ function SaveStatus({ online, sharing }) {
   )
 }
 
+function recordTitle(language, record) {
+  const item = itemLabel(language, record.item) || record.item || ''
+  if (record.type === 'sale') return `${copy(language, 'iSold')}${item ? ` · ${item}` : ''}`
+  if (record.type === 'purchase') return `${copy(language, 'iBought')}${item ? ` · ${item}` : ''}`
+  if (record.type === 'planted') return `${copy(language, 'iPlanted')}${item ? ` · ${item}` : ''}`
+  if (record.type === 'harvested') return `${copy(language, 'iHarvested')}${item ? ` · ${item}` : ''}`
+  if (record.type === 'visited') return `${copy(language, 'iWorked')}${item ? ` · ${item}` : ''}`
+  return record.title
+}
+
 function RecordRow({ record, onClick }) {
+  const language = useLanguage()
   const Icon = recordIcon(record.type)
   return (
     <button type="button" className="record" onClick={onClick}>
       <span className="choice-icon"><Icon size={26} aria-hidden="true" /></span>
       <span className="record-body">
-        <span className="record-title">{record.title}</span>
+        <span className="record-title">{recordTitle(language, record)}</span>
         <span className="record-meta">
           {formatDate(record.date)}
-          {record.quantity ? ` · ${record.quantity} ${Number(record.quantity) === 1 && record.unit?.endsWith('s') ? record.unit.slice(0, -1) : record.unit}` : ''}
+          {record.quantity ? ` · ${record.quantity} ${copy(language, record.unit || 'bags')}` : ''}
         </span>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
           {record.sharing === 'shared' && (
@@ -4497,7 +4747,7 @@ function RecordRow({ record, onClick }) {
               Sharing allowed
             </span>
           )}
-          {record.payment === 'owed' && <span className="tag owed"><HandCoins size={14} aria-hidden="true" /> Still owes me</span>}
+          {record.payment === 'owed' && <span className="tag owed"><HandCoins size={14} aria-hidden="true" /> {copy(language, 'paidNo')}</span>}
         </span>
       </span>
       {record.amount !== null && <span className="record-amount">{money(record.amount)}</span>}
@@ -4506,7 +4756,8 @@ function RecordRow({ record, onClick }) {
 }
 
 function PinScreen({ screen, pinEntry, setPinEntry, error, setError, onBack, listening, onListen, listen, data, pinPurpose, onCreate, onConfirm, onUnlock, onForgot }) {
-  const title = screen === 'pinCreate' ? 'Create your PIN' : screen === 'pinConfirm' ? 'Enter your PIN again' : 'Enter your PIN'
+  const language = data.language || 'English'
+  const title = screen === 'pinCreate' ? copy(language, 'createPin') : screen === 'pinConfirm' ? copy(language, 'confirmPin') : copy(language, 'enterPin')
   const changing = pinPurpose === 'reset' || pinPurpose === 'change' || pinPurpose === 'finish'
   const text = screen === 'pinCreate'
     ? (changing ? 'Choose a new 4 number PIN that you will remember.' : 'Step 3 of 3. Choose a 4 number PIN that you will remember.')
@@ -4514,19 +4765,36 @@ function PinScreen({ screen, pinEntry, setPinEntry, error, setError, onBack, lis
       ? 'Enter the same 4 number PIN again.'
       : (pinPurpose === 'change' ? 'Enter your current 4 number PIN.' : 'Step 3 of 3. Enter your 4 number PIN to log in.')
 
+  const submittedPin = useRef('')
   const press = (key) => {
     const next = `${pinEntry}${key}`.slice(0, 4)
     setPinEntry(next)
     setError('')
   }
 
+  useEffect(() => {
+    if (pinEntry.length !== 4) {
+      submittedPin.current = ''
+      return undefined
+    }
+    const stamp = `${screen}:${pinEntry}`
+    if (submittedPin.current === stamp) return undefined
+    submittedPin.current = stamp
+    const timer = window.setTimeout(() => {
+      if (screen === 'pinCreate') onCreate()
+      else if (screen === 'pinConfirm') onConfirm()
+      else onUnlock()
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [pinEntry, screen])
+
   return (
-    <Flow title={screen === 'unlock' ? (pinPurpose === 'change' ? 'Change PIN' : 'Log in') : changing ? 'Create PIN' : 'Create an account'} onBack={onBack} listening={listening} onListen={onListen} listenText={text}>
+    <Flow title={screen === 'unlock' ? (pinPurpose === 'change' ? copy(language, 'changePin') : copy(language, 'logIn')) : copy(language, 'createAccount')} onBack={onBack} listening={listening} onListen={onListen} listenText={text}>
       {pinPurpose !== 'change' && (
         <span className="step">{pinPurpose === 'reset' || pinPurpose === 'finish' ? (screen === 'pinCreate' ? 'Choose a new PIN' : screen === 'pinConfirm' ? 'Confirm your PIN' : '3 of 3') : '3 of 3'}</span>
       )}
       <h1 className="question">{title}</h1>
-      <p className="lead">{screen === 'pinConfirm' ? 'This checks that you remember it.' : screen === 'unlock' && pinPurpose !== 'change' ? 'Enter the PIN you chose when you created your account.' : 'Use 4 numbers. Keep your PIN private.'}</p>
+      <p className="lead">{screen === 'pinConfirm' ? copy(language, 'pinLeadConfirm') : screen === 'unlock' && pinPurpose !== 'change' ? copy(language, 'pinLeadLogin') : copy(language, 'pinLeadCreate')}</p>
       <div className="pin-dots" aria-label={`${pinEntry.length} of 4 numbers entered`}>
         {Array.from({ length: 4 }).map((_, index) => (
           <span key={index} className={`pin-dot${index < pinEntry.length ? ' filled' : ''}`} />
@@ -4543,10 +4811,10 @@ function PinScreen({ screen, pinEntry, setPinEntry, error, setError, onBack, lis
             else onUnlock()
           }}
         >
-          {screen === 'unlock' ? (pinPurpose === 'change' ? 'Continue' : 'Log in') : screen === 'pinConfirm' ? 'Confirm PIN' : 'Next'}
+          {screen === 'unlock' ? (pinPurpose === 'change' ? copy(language, 'continue') : copy(language, 'logIn')) : screen === 'pinConfirm' ? copy(language, 'confirmPin') : copy(language, 'next')}
         </Primary>
-        {pinEntry.length !== 4 && <p className="hint" style={{ textAlign: 'center' }}>Enter 4 numbers to continue.</p>}
-        {screen === 'unlock' && <Secondary onClick={onForgot}>I forgot my PIN</Secondary>}
+        {pinEntry.length !== 4 && <p className="hint" style={{ textAlign: 'center' }}>{copy(language, 'enterFour')}</p>}
+        {screen === 'unlock' && <Secondary onClick={onForgot}>{copy(language, 'forgotPin')}</Secondary>}
       </div>
     </Flow>
   )

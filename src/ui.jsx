@@ -1,9 +1,10 @@
 import { createContext, useContext } from 'react'
 import { Check, ChevronLeft, Menu, Moon, Sun, User, Volume2, VolumeX } from 'lucide-react'
+import { copy, useCopy, useLanguage } from './copy.js'
 
 export const ThemeToggleContext = createContext(null)
 
-export function IconButton({ label, onClick, children, showLabel = false }) {
+export function IconButton({ label, onClick, children, showLabel = false, visibleLabel }) {
   return (
     <button
       type="button"
@@ -13,7 +14,7 @@ export function IconButton({ label, onClick, children, showLabel = false }) {
       title={label}
     >
       {children}
-      {showLabel && <span>{label}</span>}
+      {showLabel && <span>{visibleLabel || label}</span>}
     </button>
   )
 }
@@ -29,25 +30,26 @@ export function BrandName({ light = false, compact = false }) {
 
 export function TopBar({ title, onBack, onListen, listening, right, onMenu, onProfile }) {
   const theme = useContext(ThemeToggleContext)
+  const t = useCopy()
   const showMenu = Boolean(onMenu) && !onBack && !onProfile
   const showProfile = Boolean(onProfile) && !onBack
-  const homeTitle = !title || title === 'CAPTR' || title === 'Home' || title === 'Activities' || title === 'Products' || title === 'My group' || title === 'Field officer' || title === 'CAPTR administration'
+  const homeTitle = !title || title === 'CAPTR' || title === 'Home' || title === 'Activities' || title === 'Products' || title === 'Fie' || title === 'Nnɛ adwuma' || title === 'Nneɛma' || title === 'My group' || title === 'Field officer' || title === 'CAPTR administration'
   const showBrand = Boolean(title) && !onBack && homeTitle
   return (
     <header className={`topbar${onBack ? ' topbar-flow' : ''}`}>
       <div className="topbar-start">
         {showMenu && (
-          <IconButton label="Menu" onClick={onMenu}>
+          <IconButton label={t('menu')} visibleLabel={t('menu')} showLabel onClick={onMenu}>
             <Menu size={25} aria-hidden="true" />
           </IconButton>
         )}
         {showProfile && (
-          <IconButton label="My profile" onClick={onProfile}>
+          <IconButton label={t('myProfile')} visibleLabel={t('me')} showLabel onClick={onProfile}>
             <User size={24} aria-hidden="true" />
           </IconButton>
         )}
         {onBack && (
-          <IconButton label="Back" onClick={onBack}>
+          <IconButton label={t('back')} visibleLabel={t('back')} showLabel onClick={onBack}>
             <ChevronLeft size={26} aria-hidden="true" />
           </IconButton>
         )}
@@ -58,12 +60,12 @@ export function TopBar({ title, onBack, onListen, listening, right, onMenu, onPr
       <div className="topbar-end">
         {right}
         {theme && (
-          <IconButton label={theme.light ? 'Use dark mode' : 'Use light mode'} onClick={theme.toggle}>
+          <IconButton label={theme.light ? t('useDark') : t('useLight')} visibleLabel={theme.light ? t('dark') : t('light')} showLabel onClick={theme.toggle}>
             {theme.light ? <Moon size={24} aria-hidden="true" /> : <Sun size={24} aria-hidden="true" />}
           </IconButton>
         )}
         {onListen && (
-          <IconButton label={listening ? 'Stop reading' : 'Listen'} onClick={onListen}>
+          <IconButton label={listening ? t('stop') : t('listen')} visibleLabel={listening ? t('stop') : t('listen')} showLabel onClick={onListen}>
             {listening ? <VolumeX size={24} aria-hidden="true" /> : <Volume2 size={24} aria-hidden="true" />}
           </IconButton>
         )}
@@ -124,6 +126,7 @@ export function Notice({ tone = 'default', icon: Icon, title, children }) {
 }
 
 export function Keypad({ onKey, onDelete, decimal = false }) {
+  const language = useLanguage()
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimal ? '.' : '', '0', 'del']
   return (
     <div className="keypad" aria-label="Number keypad">
@@ -134,11 +137,11 @@ export function Keypad({ onKey, onDelete, decimal = false }) {
           <button
             key={key}
             type="button"
-            className="key"
+            className={`key${key === 'del' ? ' key-delete' : ''}`}
             onClick={() => (key === 'del' ? onDelete() : onKey(key))}
-            aria-label={key === 'del' ? 'Delete last number' : key === '.' ? 'Decimal point' : key}
+            aria-label={key === 'del' ? copy(language, 'delete') : key === '.' ? 'Decimal point' : key}
           >
-            {key === 'del' ? '⌫' : key}
+            {key === 'del' ? copy(language, 'delete') : key}
           </button>
         ),
       )}
