@@ -17,7 +17,10 @@ import {
   GraduationCap,
   Grid2X2,
   HandCoins,
+  Handshake,
   Home,
+  Landmark,
+  Star,
   ListChecks,
   Lock,
   MapPin,
@@ -38,6 +41,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  Warehouse,
   Wheat,
   Wifi,
   WifiOff,
@@ -52,6 +56,7 @@ import {
   Notice,
   Primary,
   Secondary,
+  ThemeToggleContext,
   TopBar,
   formatDate,
   money,
@@ -217,6 +222,8 @@ const initialState = {
   helpRequests: [],
   serviceRequests: [],
   lessonsDone: [],
+  surveyDone: false,
+  visitDone: false,
   online: true,
   largeText: false,
   lightMode: false,
@@ -230,9 +237,9 @@ const initialState = {
     loanStatus: 'repaying',
     loanRequest: '',
     history: [
-      { id: 'w1', title: 'Added to individual savings', amount: 100, date: todayISO(-2), status: 'Confirmed', kind: 'individual' },
-      { id: 'w2', title: 'Added to individual savings', amount: 140, date: todayISO(-8), status: 'Confirmed', kind: 'individual' },
-      { id: 'w3', title: 'Added to group savings', amount: 80, date: todayISO(-5), status: 'Confirmed', kind: 'group' },
+      { id: 'w1', title: 'Money put in', amount: 100, date: todayISO(-2), status: 'Confirmed', kind: 'individual' },
+      { id: 'w2', title: 'Money put in', amount: 140, date: todayISO(-8), status: 'Confirmed', kind: 'individual' },
+      { id: 'w3', title: 'Group money put in', amount: 80, date: todayISO(-5), status: 'Confirmed', kind: 'group' },
       { id: 'w4', title: 'Loan repayment', amount: 50, date: todayISO(-4), status: 'Confirmed', kind: 'loan' },
     ],
     receipt: null,
@@ -241,6 +248,25 @@ const initialState = {
 
 function walletState(data) {
   return data.wallet || initialState.wallet
+}
+
+function walletTitle(title) {
+  const names = {
+    'Added to individual savings': 'Money put in',
+    'Added to my savings': 'Money put in',
+    'Added to group savings': 'Group money put in',
+    'Taken out of my savings': 'Money taken out',
+    'Taken out of your savings': 'Money taken out',
+    'Your own savings': 'Money I keep',
+    'Your group savings': 'Group money',
+    Savings: 'Money put in',
+    'Loan repayment': 'Loan payment',
+  }
+  return names[title] || title
+}
+
+function walletStatus(status) {
+  return status === 'Confirmed' ? 'Done' : status
 }
 
 function loadState() {
@@ -475,6 +501,7 @@ export default function App() {
       if (['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(current[0])) return current
       if (view === 'leader') return ['leaderHome']
       if (view === 'officer') return ['officerHome']
+      if (view === 'owner') return ['products']
       return ['home']
     })
   }
@@ -625,6 +652,7 @@ export default function App() {
 
   const profileDone = Object.values(data.profile).filter(Boolean).length
   const profileTotal = Object.keys(data.profile).length
+  const openProfile = () => go('profile')
 
   const saveRecord = (record, allowDuplicate = false) => {
     const duplicate = data.records.find(
@@ -747,9 +775,19 @@ export default function App() {
     else go('review')
   }
 
-  const showNav = false
-
-  const navTarget = screen === 'wallet' ? 'wallet' : screen === 'opportunities' ? 'opportunities' : 'home'
+  const plantedDone = data.business !== 'farmer' || data.records.some((record) => record.type === 'planted')
+  const activityChecks = [
+    recordedToday,
+    ...(data.business === 'farmer' ? [plantedDone] : []),
+    Boolean(data.visitDone),
+    ...(data.membership === 'member' ? [Boolean(data.attendance)] : []),
+    (data.lessonsDone || []).length > 0,
+    Boolean(data.surveyDone),
+  ]
+  const farmerScore = Math.round((activityChecks.filter(Boolean).length / activityChecks.length) * 100)
+  const ownerTabs = ['home', 'activities', 'products']
+  const showNav = view === 'owner' && sessionOpen && !['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(screen)
+  const navTarget = ownerTabs.includes(screen) ? screen : screen === 'activities' ? 'activities' : screen === 'products' ? 'products' : ownerTabs.includes(stack[0]) ? stack[0] : 'home'
 
   const addThread = (userText, answer, actions = []) => {
     const next = [
@@ -1051,14 +1089,6 @@ export default function App() {
                     setError('Please enter your full phone number, including all the digits.')
                     return
                   }
-                  if (screen === 'phone' && !data.online) {
-                    setError('Creating an account needs internet. Please connect to the internet and try again.')
-                    return
-                  }
-                  if (screen === 'unlockPhone' && !data.online) {
-                    setError('Logging in needs internet. Please connect to the internet and try again.')
-                    return
-                  }
                   setDraft({ ...draft, code: '', otpSentAt: Date.now(), returning: screen === 'unlockPhone', authMode: screen === 'unlockPhone' ? 'signin' : 'signup' })
                   go('otp')
                 }}
@@ -1093,10 +1123,6 @@ export default function App() {
             <div className="actions">
               <Primary
                 onClick={() => {
-                  if (!data.online) {
-                    setError('Checking the code needs internet. Please connect and try again.')
-                    return
-                  }
                   if (!draft.otpSentAt || Date.now() - draft.otpSentAt > OTP_MINUTES * 60 * 1000) {
                     setError('This code has expired. Tap Send the code again.')
                     return
@@ -1114,10 +1140,6 @@ export default function App() {
                 Check code
               </Primary>
               <Secondary onClick={() => {
-                if (!data.online) {
-                  setError('Sending the code again needs internet. Please connect and try again.')
-                  return
-                }
                 setDraft({ ...draft, code: '', otpSentAt: Date.now() })
                 setError('')
                 setToast('A new code is ready. Use 123456.')
@@ -1204,14 +1226,10 @@ export default function App() {
         return (
           <Flow title="Forgot PIN" onBack={back} listening={listening} onListen={listen} listenText="If you forgot your PIN, you can check your phone number again, or ask a field officer for help.">
             <h1 className="question">Forgot your PIN?</h1>
-            <p className="lead">You can check your phone number again and choose a new PIN. Your records stay on this phone. Checking the number needs internet.</p>
+            <p className="lead">You can check your phone number again and choose a new PIN. Your records stay on this phone.</p>
             {error && <ErrorBox text={error} />}
             <div className="stack">
               <Choice icon={Phone} title="Check my phone number again" subtitle="We will send a code to your phone" onClick={() => {
-                if (!data.online) {
-                  setError('Checking your phone number needs internet. Please connect and try again.')
-                  return
-                }
                 setError('')
                 setDraft({ code: '', phone: data.phone, pinPurpose: 'reset', otpSentAt: Date.now() })
                 go('otp')
@@ -1266,38 +1284,42 @@ export default function App() {
 
       case 'home':
         return (
-          <div className="chat-layout">
+          <div className="chat-layout farmer-home">
+            <TopBar title="Home" onProfile={openProfile} listening={listening} onListen={() => listen()} />
             <div className={`screen chat-home${ownerThread.length ? ' chat-thread' : ''}`} ref={screenRef}>
               {ownerThread.length === 0 ? (
                 <>
-                  <div className="chat-intro">
-                    <p className="chat-hello">{greeting()}, {data.name}</p>
-                    <h1 className="question">What happened in your business today?</h1>
-                  </div>
-                  <button type="button" className="quiet-status" onClick={() => go('summary')}>
-                    This week · {money(weekReceived)} in · {money(weekSpent)} out
-                  </button>
-                  <button type="button" className="quiet-progress" onClick={() => go('progress')}>
-                    <span>{challengeActive} of 30 days recorded</span>
-                    <span className="home-progress-track" aria-hidden="true">
-                      <span className="home-progress-fill" style={{ width: `${(challengeActive / 30) * 100}%` }} />
+                  <p className="chat-hello">{greeting()}, {data.name}</p>
+                  <button type="button" className="score-card" onClick={() => resetTo('activities')}>
+                    <span className="score-ring" style={{ '--score': `${farmerScore}%` }} aria-hidden="true">
+                      <strong>{farmerScore}</strong>
+                    </span>
+                    <span className="score-copy">
+                      <strong>Your score</strong>
+                      <span>Fill the circle by doing your activities.</span>
                     </span>
                   </button>
-                  <button type="button" className="quiet-next" onClick={homeNext.go}>
-                    {homeNext.label}
-                  </button>
-                  <div className="quiet-suggestions">
-                    <button type="button" onClick={() => setDraft({ ...draft, spokenText: 'I sold 3 bags of maize for 900' })}>Record a sale</button>
-                    <button type="button" onClick={() => setDraft({ ...draft, spokenText: 'I bought 2 bags of fertilizer for 350' })}>Record a purchase</button>
-                    <button type="button" onClick={() => interpretActivity('How is my business doing this week?')}>How is my business doing?</button>
-                    <button type="button" onClick={() => interpretActivity('Who still owes me?')}>Who still owes me?</button>
+                  <p className="home-period">This week</p>
+                  <div className="home-figures">
+                    <button type="button" onClick={() => go('summary')}>
+                      <span>Money in</span>
+                      <strong>{money(weekReceived)}</strong>
+                    </button>
+                    <button type="button" onClick={() => go('summary')}>
+                      <span>Money out</span>
+                      <strong>{money(weekSpent)}</strong>
+                    </button>
+                    <button type="button" onClick={() => { setRecordFilter('owed'); go('records') }}>
+                      <span>Still owed</span>
+                      <strong>{money(totals.owed)}</strong>
+                    </button>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="chat-continue">
                     <p className="chat-hello">{greeting()}, {data.name}</p>
-                    <button type="button" className="text-link" onClick={() => setOwnerThread([])}>Ask something else</button>
+                    <button type="button" className="text-link" onClick={() => setOwnerThread([])}>See my home</button>
                   </div>
                   <div className="thread">
                     {ownerThread.map((message) => (
@@ -1319,7 +1341,8 @@ export default function App() {
 
             <div className="composer-dock">
               {error && <ErrorBox text={error} />}
-              {composer('Write what happened, or ask a question')}
+              {composer('Say or write what happened', { manual: false })}
+              <button type="button" className="choose-happened" onClick={() => { setDraft({}); go('recordHub') }}>Choose what happened</button>
               {!data.online && (
                 <p className="offline-line">
                   <WifiOff size={16} aria-hidden="true" />
@@ -1330,16 +1353,119 @@ export default function App() {
           </div>
         )
 
+      case 'activities': {
+        const tab = draft.activityTab || 'todo'
+        const tasks = [
+          { id: 'record', title: 'Record today', detail: recordedToday ? 'Done' : 'Not yet', done: recordedToday, icon: ClipboardList, go: () => go('recordHub') },
+          ...(data.business === 'farmer' ? [{ id: 'plant', title: 'Have you planted?', detail: data.records.some((record) => record.type === 'planted') ? 'Done' : 'This season', done: data.records.some((record) => record.type === 'planted'), icon: Sprout, go: () => { setDraft({ type: 'planted', item: '', quantity: '', amount: '', unit: 'bags' }); go('item') } }] : []),
+          { id: 'visit', title: 'Meet your field officer', detail: data.visitDone ? 'Done' : 'Every two weeks', done: Boolean(data.visitDone), icon: Users, go: () => go('visitCheck') },
+          ...(data.membership === 'member' ? [{ id: 'meeting', title: 'Group meeting', detail: data.attendance ? 'Done' : 'Can you attend?', done: Boolean(data.attendance), icon: CalendarDays, go: () => go('group') }] : []),
+          { id: 'lesson', title: 'Learn one lesson', detail: (data.lessonsDone || []).length ? 'Done' : 'Listen', done: (data.lessonsDone || []).length > 0, icon: GraduationCap, go: () => go('learning') },
+          { id: 'survey', title: 'Answer a survey', detail: data.surveyDone ? 'Done' : 'Tap the answers', done: Boolean(data.surveyDone), icon: FileText, go: () => go('surveys') },
+        ]
+        const shown = tasks.filter((task) => (tab === 'done' ? task.done : !task.done))
+        return (
+          <div className="farmer-page">
+            <TopBar title="Activities" onProfile={openProfile} listening={listening} onListen={() => listen()} />
+            <div className="screen" ref={screenRef}>
+              <h1 className="question">Activities</h1>
+              <p className="lead">{tab === 'done' ? 'Finished.' : `${tasks.filter((task) => !task.done).length} left.`}</p>
+              <div className="chips" role="group" aria-label="Activity list">
+                <button type="button" className="chip" aria-pressed={tab === 'todo'} onClick={() => setDraft({ ...draft, activityTab: 'todo' })}>To do</button>
+                <button type="button" className="chip" aria-pressed={tab === 'done'} onClick={() => setDraft({ ...draft, activityTab: 'done' })}>Done</button>
+              </div>
+              <div className="stack" style={{ marginTop: 14 }}>
+                {shown.length === 0 && <div className="card empty">{tab === 'done' ? 'Nothing finished yet.' : 'Nothing waiting. You can rest.'}</div>}
+                {shown.map((task) => (
+                  <button type="button" className="activity-row" key={task.id} onClick={task.go}>
+                    <span className="choice-icon"><task.icon size={26} aria-hidden="true" /></span>
+                    <span className="record-body">
+                      <span className="record-title">{task.title}</span>
+                      <span className="record-meta">{task.detail}</span>
+                    </span>
+                    {task.done ? <Check size={22} aria-label="Done" /> : <ChevronRight size={22} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+              <div className="actions">
+                <Secondary onClick={() => go('connect')}>Someone can help me</Secondary>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      case 'visitCheck':
+        return (
+          <Flow title="Field officer" onBack={back} listening={listening} onListen={listen} listenText="Meet your field officer. This happens about every two weeks. Tap Yes only if you already met.">
+            <h1 className="question">Did you meet your field officer?</h1>
+            <p className="lead">This happens about every two weeks. Tap Yes only if you already met.</p>
+            <div className="actions">
+              <Primary onClick={() => { update({ visitDone: true }); setToast('Visit marked as done.'); back() }}>Yes, we met</Primary>
+              <Secondary onClick={back}>Not yet</Secondary>
+              <Secondary onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }}>Ask them to call me</Secondary>
+            </div>
+          </Flow>
+        )
+
+      case 'products': {
+        const wallet = walletState(data)
+        const requestCount = (data.serviceRequests || []).length
+        const meetingCount = (data.meetings || []).length
+        const lessonCount = (data.lessonsDone || []).length
+        const stockCount = stockRows.filter((row) => !row.incomplete).length
+        const glances = {
+          requests: requestCount ? `${requestCount} asked` : 'Ask for help',
+          records: `${data.records.length} saved`,
+          wallet: money(wallet.individual + wallet.group),
+          credit: `${money(wallet.loanRemaining ?? 450)} to pay`,
+          meetings: meetingCount ? `${meetingCount} saved` : 'Record a meeting',
+          learning: lessonCount ? `${lessonCount} finished` : 'Short lessons',
+          group: data.membership === 'member' ? 'You joined' : data.membership === 'requested' ? 'Waiting' : 'Join if you want',
+          connect: 'Talk to someone',
+          surveys: data.surveyDone ? 'Finished' : '5 questions',
+          stock: stockRows.some((row) => row.incomplete) ? 'Needs a count' : stockCount ? `${stockCount} ${stockCount === 1 ? 'item' : 'items'}` : 'What you have',
+        }
+        return (
+          <div className="farmer-page">
+            <TopBar title="Products" onProfile={openProfile} listening={listening} onListen={() => listen()} />
+            <div className="screen" ref={screenRef}>
+              <h1 className="question">Products</h1>
+              <div className="product-grid">
+                {[
+                  ['requests', 'Requests', ClipboardList, 'blue'],
+                  ['records', 'Records', FileText, 'gold'],
+                  ['wallet', 'Wallet', Wallet, 'green'],
+                  ['credit', 'Credit', Landmark, 'blue'],
+                  ['meetings', 'Meetings', Mic, 'purple'],
+                  ['learning', 'Skill Acquisition', GraduationCap, 'blue'],
+                  ['group', 'Cooperatives', Users, 'green'],
+                  ['connect', 'Connect', Handshake, 'gold'],
+                  ['surveys', 'Surveys', FileText, 'purple', true],
+                  ['stock', 'Warehouse', Warehouse, 'blue', true],
+                ].map(([id, title, Icon, tone, premium]) => (
+                  <button type="button" className="product-tile" key={id} onClick={() => { if (id === 'records') setRecordFilter('all'); go(id) }}>
+                    <span>
+                      <span className="product-name">{title}{premium ? <Star size={14} aria-label="Premium" /> : null}</span>
+                      <span className="product-glance">{glances[id]}</span>
+                    </span>
+                    <Icon className={`product-icon ${tone}`} size={28} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )
+      }
+
       case 'recordHub':
         return (
           <Flow
             title="Record"
             onBack={back}
-            onMenu={() => setMenuOpen(true)}
-            rooted={stack.length <= 1}
             listening={listening}
             onListen={listen}
-            listenText="What do you want to record? Choose one, or write what happened."
+            listenText="What happened? Choose one, or write it."
             footer={(
               <div className="composer-dock">
                 {error && <ErrorBox text={error} />}
@@ -1347,8 +1473,8 @@ export default function App() {
               </div>
             )}
           >
-            <h1 className="question">What do you want to record?</h1>
-            <p className="lead">Choose one. You can also write it below.</p>
+            <h1 className="question">What happened?</h1>
+            <p className="lead">Choose one, or write it below.</p>
             <div className="stack">
               {activityOptions(data.business).filter((item) => item.id !== 'none').map((item) => (
                 <Choice key={item.id} icon={item.icon} title={item.title} subtitle={item.subtitle} onClick={() => startActivity(item.id)} />
@@ -1360,13 +1486,14 @@ export default function App() {
 
       case 'meetings':
         return (
-          <Flow title="Meetings" onBack={back} listening={listening} onListen={listen} listenText="Meetings. You can record a meeting and read the notes saved from it.">
+          <Flow title="Meetings" onBack={back} listening={listening} onListen={listen} listenText="Meetings. Record a meeting so you can remember what was said. Then open a saved meeting to hear the notes.">
             <h1 className="question">Meetings</h1>
-            <p className="lead">Record a meeting so you can remember what was said.</p>
-            <Primary onClick={() => { setDraft({ meetingTitle: 'Business meeting', meetingNotes: '' }); go('meetingRecord') }}><Mic size={22} aria-hidden="true" /> Record a meeting</Primary>
+            <div className="actions" style={{ marginTop: 0 }}>
+              <Primary onClick={() => { setDraft({ meetingTitle: 'Meeting', meetingNotes: '' }); go('meetingRecord') }}><Mic size={22} aria-hidden="true" /> Record a meeting</Primary>
+            </div>
             <h2 className="section-title">Saved meetings</h2>
             {(data.meetings || []).length === 0 ? (
-              <div className="card empty">No meetings saved yet.</div>
+              <div className="card empty">No meetings yet.</div>
             ) : (
               <div className="stack">
                 {(data.meetings || []).map((meeting) => (
@@ -1375,7 +1502,7 @@ export default function App() {
                     <span className="record-body">
                       <span className="record-title">{meeting.title}</span>
                       <span className="record-meta">{formatDate(meeting.date)} · {meeting.duration}</span>
-                      <span className={`tag ${meeting.synced ? 'saved' : 'wait'}`}>{meeting.synced ? 'Saved' : 'Saved on this phone · waiting for internet'}</span>
+                      <span className={`tag ${meeting.synced ? 'saved' : 'wait'}`}>{meeting.synced ? 'Saved' : 'Saved on this phone'}</span>
                     </span>
                     <ChevronRight size={22} aria-hidden="true" />
                   </button>
@@ -1391,10 +1518,12 @@ export default function App() {
         return (
           <Flow title="Record a meeting" onBack={() => { stopMeetingTimer(); setDraft({ ...draft, meetingRecording: false }); back() }} listening={listening} onListen={listen} listenText="Record a meeting. Tap Start recording. Tap Stop recording when the meeting ends. Then check the notes and save.">
             <h1 className="question">{finished ? 'Check the meeting notes' : recording ? 'Recording' : 'Record a meeting'}</h1>
-            <div className="field">
-              <label htmlFor="meeting-title">Meeting name</label>
-              <input id="meeting-title" className="input" value={draft.meetingTitle || ''} onChange={(event) => setDraft({ ...draft, meetingTitle: event.target.value })} />
-            </div>
+            {finished && (
+              <div className="field">
+                <label htmlFor="meeting-title">Meeting name</label>
+                <input id="meeting-title" className="input" value={draft.meetingTitle || ''} onChange={(event) => setDraft({ ...draft, meetingTitle: event.target.value })} />
+              </div>
+            )}
 
             {!finished && (
               <div className="meeting-recorder">
@@ -1431,7 +1560,7 @@ export default function App() {
                   <label htmlFor="meeting-notes">Words from the meeting</label>
                   <textarea id="meeting-notes" className="input meeting-notes" value={draft.meetingNotes || ''} onChange={(event) => setDraft({ ...draft, meetingNotes: event.target.value })} />
                 </div>
-                <p className="hint">This demo fills in sample meeting words. You can change them before saving.</p>
+                <p className="hint">You can change the words before saving.</p>
                 <div className="card" style={{ marginTop: 14 }}>
                   <strong>Main points</strong>
                   <ul className="meeting-points">
@@ -1444,7 +1573,7 @@ export default function App() {
                   <Primary onClick={() => {
                     const meeting = {
                       id: `m${Date.now()}`,
-                      title: (draft.meetingTitle || '').trim() || 'Business meeting',
+                      title: (draft.meetingTitle || '').trim() || 'Meeting',
                       notes: draft.meetingNotes || '',
                       date: todayISO(),
                       duration: formatClock(meetingSeconds),
@@ -1505,10 +1634,10 @@ export default function App() {
 
       case 'chooseActivity':
         return (
-          <Flow title="What did you do?" onBack={back} listening={listening} onListen={listen} listenText="What did you do? Choose one.">
-            <h1 className="question">What did you do?</h1>
+          <Flow title="What happened?" onBack={back} listening={listening} onListen={listen} listenText="What happened? Choose one.">
+            <h1 className="question">What happened?</h1>
             {draft.spokenText && <p className="lead">You wrote: “{draft.spokenText}”</p>}
-            <p className="lead">Choose one activity.</p>
+            <p className="lead">Choose one.</p>
             <div className="stack">
               {activityOptions(data.business).map((item) => (
                 <Choice key={item.id} icon={item.icon} title={item.title} subtitle={item.subtitle} onClick={() => startActivity(item.id)} />
@@ -1593,8 +1722,8 @@ export default function App() {
       case 'quantity':
         return (
           <Flow title={typeTitle(draft.type)} onBack={back} listening={listening} onListen={listen} listenText={`How many did you record for ${draft.item}?`}>
-            <h1 className="question">How many {draft.item ? draft.item.toLowerCase() : ''}?</h1>
-            <p className="lead">Enter the number, then choose the unit.</p>
+            <h1 className="question">How many?</h1>
+            <p className="lead">{draft.item ? `${draft.item}. Enter the number.` : 'Enter the number, then choose the unit.'}</p>
             <div className="amount-display" aria-live="polite">{draft.quantity || '0'} <span style={{ marginLeft: 8 }}>{draft.unit || 'bags'}</span></div>
             <div className="chips" style={{ marginBottom: 14 }}>
               {['bags', 'baskets', 'bowls', 'pieces'].map((unit) => (
@@ -1821,16 +1950,16 @@ export default function App() {
 
       case 'saved':
         return (
-          <Flow title="Saved" listening={listening} onListen={listen} listenText={`Your record is saved on this phone. Today counts. ${challengeActive} of 30 days have a record. You can see your progress.`}>
+          <Flow title="Saved" listening={listening} onListen={listen} listenText="Your record is saved on this phone. You can see your activities.">
             <div className="center-result">
               <div className="big-check"><Check size={52} aria-hidden="true" /></div>
               <h1 className="question">{selectedRecord?.changed ? 'Your changes are saved' : 'Your record is saved'}</h1>
               {selectedRecord && <p className="lead">{selectedRecord.title}{selectedRecord.amount !== null ? ` · ${money(selectedRecord.amount)}` : ''}</p>}
-              <p className="lead">Today counts. {challengeActive} of 30 days have a record.</p>
+              <p className="lead">This is saved on this phone.</p>
             </div>
             <SaveStatus online={data.online} sharing={data.sharing} />
             <div className="actions">
-              <Primary onClick={() => go('progress')}>See my progress</Primary>
+              <Primary onClick={() => resetTo('activities')}>See my activities</Primary>
               <Secondary onClick={() => resetTo('home')}>Done</Secondary>
               {selectedRecord?.type === 'sale' && <Secondary onClick={() => go('receipt')}><Receipt size={22} aria-hidden="true" /> Make a receipt</Secondary>}
               <Secondary onClick={() => go('recordDetail')}>See this record</Secondary>
@@ -1840,15 +1969,14 @@ export default function App() {
 
       case 'quietSaved':
         return (
-          <Flow title="Saved" listening={listening} onListen={listen} listenText={`Saved. You had nothing to record today. That is fine. Today counts. ${challengeActive} of 30 days have a record. You can see your progress.`}>
+          <Flow title="Saved" listening={listening} onListen={listen} listenText="Saved. You had nothing to record today. That is fine.">
             <div className="center-result">
               <div className="big-check"><Check size={52} aria-hidden="true" /></div>
               <h1 className="question">Saved for today</h1>
-              <p className="lead">You had nothing to record today. That is fine. Quiet days do not count against you.</p>
-              <p className="lead">Today counts. {challengeActive} of 30 days have a record.</p>
+              <p className="lead">You had nothing to record today. That is fine.</p>
             </div>
             <div className="actions">
-              <Primary onClick={() => go('progress')}>See my progress</Primary>
+              <Primary onClick={() => resetTo('activities')}>See my activities</Primary>
               <Secondary onClick={() => resetTo('home')}>Done</Secondary>
             </div>
           </Flow>
@@ -1911,9 +2039,26 @@ export default function App() {
           return record.type === recordFilter
         })
         return (
-          <Flow title="My records" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="My records. Everything you have recorded, newest first.">
-            <h1 className="question">My records</h1>
-            <p className="lead">Everything you have recorded, newest first.</p>
+          <Flow title="Records" onBack={back} listening={listening} onListen={listen} listenText={`Records. Money in ${money(totals.received)}. Money out ${money(totals.spent)}. People still owe you ${money(totals.owed)}.`}>
+            <h1 className="question">Records</h1>
+            <div className="product-pots" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              <button type="button" className="product-pot" onClick={() => go('summary')}>
+                <span>Money in</span>
+                <strong>{money(totals.received)}</strong>
+              </button>
+              <button type="button" className="product-pot" onClick={() => go('summary')}>
+                <span>Money out</span>
+                <strong>{money(totals.spent)}</strong>
+              </button>
+              <button type="button" className="product-pot" onClick={() => setRecordFilter('owed')}>
+                <span>Still owed</span>
+                <strong>{money(totals.owed)}</strong>
+              </button>
+            </div>
+            <p className="product-note">Only this phone can see these.</p>
+            <div className="actions" style={{ marginTop: 0 }}>
+              <Primary onClick={() => go('recordHub')}>Record something</Primary>
+            </div>
             <div className="chips" style={{ margin: '0 0 16px' }} aria-label="Show records">
               {filters.map(([id, label]) => (
                 <button key={id} type="button" className="chip" aria-pressed={recordFilter === id} onClick={() => setRecordFilter(id)}>{label}</button>
@@ -1928,29 +2073,20 @@ export default function App() {
                 ))}
               </div>
             )}
-            <div className="actions">
-              <Secondary onClick={() => go('summary')}>See my business</Secondary>
-            </div>
           </Flow>
         )
       }
 
       case 'summary':
         return (
-          <Flow title="My business" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText={`Money received ${money(totals.received)}. Money spent ${money(totals.spent)}. Money people still owe you ${money(totals.owed)}.`}>
+          <Flow title="My business" onBack={back} listening={listening} onListen={listen} listenText={`Money received ${money(totals.received)}. Money spent ${money(totals.spent)}. Money people still owe you ${money(totals.owed)}.`}>
             <h1 className="question">My business</h1>
-            <p className="lead">These totals come from the records you saved.</p>
+            <p className="lead">From what you saved.</p>
             <div className="stack">
-              <div className="summary-box figure"><span>Money received from sales that were paid</span><strong>{money(totals.received)}</strong></div>
-              <div className="summary-box figure"><span>Money spent</span><strong>{money(totals.spent)}</strong></div>
-              <div className="summary-box figure"><span>Money people still owe me</span><strong>{money(totals.owed)}</strong></div>
-              <div className="summary-box figure"><span>Money left after spending</span><strong>{money(totals.received - totals.spent)}</strong></div>
-              <div className="summary-box figure"><span>Records saved</span><strong>{data.records.length}</strong></div>
-            </div>
-            <div style={{ marginTop: 14 }}>
-              <Notice icon={FileText} title="About these totals">
-                They include only what you recorded. If some costs are missing, this summary cannot show your full profit.
-              </Notice>
+              <div className="summary-box figure"><span>Money in</span><strong>{money(totals.received)}</strong></div>
+              <div className="summary-box figure"><span>Money out</span><strong>{money(totals.spent)}</strong></div>
+              <div className="summary-box figure"><span>Still owed</span><strong>{money(totals.owed)}</strong></div>
+              <div className="summary-box figure"><span>Money left</span><strong>{money(totals.received - totals.spent)}</strong></div>
             </div>
             {totals.owed > 0 && (
               <>
@@ -1978,7 +2114,7 @@ export default function App() {
           <Flow title="Record details" onBack={back} listening={listening} onListen={listen} listenText={`${selectedRecord.title}. ${formatDate(selectedRecord.date)}.`}>
             <h1 className="question">{selectedRecord.title}</h1>
             <ul className="review-list">
-              <li><span>Activity</span><strong>{typeTitle(selectedRecord.type)}</strong></li>
+              <li><span>What happened</span><strong>{typeTitle(selectedRecord.type)}</strong></li>
               <li><span>Details</span><strong>{selectedRecord.item}</strong></li>
               {selectedRecord.quantity && <li><span>How many</span><strong>{selectedRecord.quantity} {Number(selectedRecord.quantity) === 1 && selectedRecord.unit?.endsWith('s') ? selectedRecord.unit.slice(0, -1) : selectedRecord.unit}</strong></li>}
               {selectedRecord.amount !== null && <li><span>Amount</span><strong>{money(selectedRecord.amount)}</strong></li>}
@@ -1986,8 +2122,8 @@ export default function App() {
               {selectedRecord.person && <li><span>Person</span><strong>{selectedRecord.person}</strong></li>}
               <li><span>Day</span><strong>{formatDate(selectedRecord.date)}</strong></li>
               {selectedRecord.note && <li><span>Note</span><strong>{selectedRecord.note}</strong></li>}
-              <li><span>How it was recorded</span><strong>{selectedRecord.evidence === 'digital' ? 'Text message or receipt' : selectedRecord.evidence === 'confirmed' ? 'Someone else confirmed this' : 'You typed this'}{selectedRecord.enteredBy ? ` · ${selectedRecord.enteredBy}` : ''}</strong></li>
-              <li><span>Sharing</span><strong>{selectedRecord.sharing === 'shared' ? 'You allowed sharing' : 'Private on this phone'}</strong></li>
+              <li><span>How it was saved</span><strong>{selectedRecord.evidence === 'digital' ? 'Text message or receipt' : selectedRecord.evidence === 'confirmed' ? 'Someone else confirmed this' : 'You typed this'}{selectedRecord.enteredBy ? ` · ${selectedRecord.enteredBy}` : ''}</strong></li>
+              <li><span>Who can see it</span><strong>{selectedRecord.sharing === 'shared' ? 'You allowed sharing' : 'Only this phone'}</strong></li>
               {selectedRecord.enteredBy && <li><span>Entered by</span><strong>{selectedRecord.enteredBy}</strong></li>}
               {selectedRecord.changed && <li><span>Corrected</span><strong>{formatDate(selectedRecord.changed)}</strong></li>}
             </ul>
@@ -2020,7 +2156,7 @@ export default function App() {
 
       case 'more':
         return (
-          <Flow title="More" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="More. Open only what you need.">
+          <Flow title="More" onBack={back} listening={listening} onListen={listen} listenText="More. Open only what you need.">
             <h1 className="question">More</h1>
             <div className="stack">
               <Choice icon={BookOpen} title="My business" onClick={() => go('summary')} />
@@ -2048,7 +2184,6 @@ export default function App() {
           ['photo', 'Your photo', 'A clear photo of your face, if needed', Camera],
           ['preferences', 'Sharing choices', 'Who can see your information', ShieldCheck],
         ]
-        const nextPart = parts.find(([id]) => !data.profile[id])
         const openPart = (id) => {
           if (id === 'preferences') go('sharing')
           else if (id === 'photo') go('photo')
@@ -2058,20 +2193,10 @@ export default function App() {
           }
         }
         return (
-          <Flow title="My profile" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText={`My profile. ${profileDone} of ${profileTotal} parts added. You can skip any part and come back later.`}>
+          <Flow title="My profile" onBack={back} listening={listening} onListen={listen} listenText="My profile. Add only what you want. You can skip and come back.">
             <h1 className="question">My profile</h1>
-            <p className="lead">One small step at a time. You can skip any part and come back later.</p>
-            <div className="card">
-              <strong>{profileDone} of {profileTotal} parts added</strong>
-              <div className="progress-track"><div className="progress-fill" style={{ width: `${(profileDone / profileTotal) * 100}%` }} /></div>
-              <p className="hint">{nextPart ? `Next small step: ${nextPart[1]}.` : 'You added every part.'} Adding details does not mean a loan is approved.</p>
-            </div>
-            {nextPart && (
-              <div className="actions">
-                <Primary onClick={() => openPart(nextPart[0])}>Add {nextPart[1].toLowerCase()}</Primary>
-              </div>
-            )}
-            <div className="stack" style={{ marginTop: 14 }}>
+            <p className="lead">Add only what you want. You can skip and come back.</p>
+            <div className="stack">
               {parts.map(([id, title, subtitle, Icon]) => (
                 <Choice
                   key={id}
@@ -2081,6 +2206,7 @@ export default function App() {
                   onClick={() => openPart(id)}
                 />
               ))}
+              <Choice icon={Smartphone} title="Settings" subtitle="PIN, text size, and log out" onClick={() => go('settings')} />
             </div>
           </Flow>
         )
@@ -2207,27 +2333,27 @@ export default function App() {
 
       case 'group':
         return (
-          <Flow title="My group" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="My group. You can use CAPTR on your own. Joining a group is your choice.">
-            <h1 className="question">My group</h1>
+          <Flow title="Cooperatives" onBack={back} listening={listening} onListen={listen} listenText="Cooperatives. Joining a group is your choice. Your records stay private.">
+            <h1 className="question">Cooperatives</h1>
             {data.membership === 'member' ? (
               <MemberGroup data={data} update={update} go={go} />
             ) : (
               <>
-                <p className="lead">You can use CAPTR on your own. Joining a group is your choice. Your private records stay private.</p>
+                <p className="lead">{data.membership === 'requested' ? 'Waiting for the leader.' : 'Joining is your choice.'}</p>
                 {data.membership === 'requested' && (
                   <div style={{ marginBottom: 14 }}>
                     <Notice tone="warning" icon={CalendarDays} title="Waiting for the group leader">
-                      You asked to join Afram Plains Farmers Group. You will become a member only after the leader accepts.
+                      You asked to join Afram Plains Farmers Group. You become a member only after the leader accepts.
                     </Notice>
                   </div>
                 )}
                 <div className="stack">
-                  <Choice icon={Users} title="Find a group near me" subtitle="See groups and what members receive" onClick={() => go('groupDetails')} />
-                  <Choice icon={UserPlus} title="I have an invitation code" subtitle="Enter the code from your group leader" onClick={() => go('inviteCode')} />
+                  <Choice icon={Users} title="A group near me" subtitle="Afram Plains Farmers Group" onClick={() => go('groupDetails')} />
+                  <Choice icon={UserPlus} title="I have a code" subtitle="Enter the code from your leader" onClick={() => go('inviteCode')} />
                   <Choice
                     icon={ClipboardList}
-                    title="Ask to lead a group"
-                    subtitle={data.leaderStatus === 'waiting' ? 'LbH is checking your request' : 'Ask LbH if you can lead a group'}
+                    title="I want to lead a group"
+                    subtitle={data.leaderStatus === 'waiting' ? 'LbH is checking your request' : 'Ask LbH if you can lead'}
                     onClick={() => go(data.leaderStatus === 'none' ? 'leaderApply' : 'leaderStatus')}
                   />
                 </div>
@@ -2385,31 +2511,50 @@ export default function App() {
       case 'wallet': {
         const wallet = walletState(data)
         return (
-          <Flow title="My wallet" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText={`My wallet. Your confirmed balance is ${money(wallet.individual + wallet.group)}. You can open individual savings, group savings, dues and welfare, and loans.`}>
-            <h1 className="question">My wallet</h1>
-            <div className="summary-box wallet-balance">
-              <span>{data.online ? 'Confirmed balance' : 'Last confirmed balance'}</span>
-              <strong className="wallet-amount">{money(wallet.individual + wallet.group)}</strong>
-              <span>Your own savings and your group savings</span>
-              <span style={{ marginTop: 6 }}>Last checked: {wallet.checkedAt}</span>
+          <Flow title="Wallet" onBack={back} listening={listening} onListen={listen} listenText={`Wallet. You have ${money(wallet.individual + wallet.group)}. ${money(wallet.individual)} is money you keep. ${money(wallet.group)} is group money. You can put money in or take money out.`}>
+            <h1 className="question">Wallet</h1>
+            <div className="product-hero">
+              <span>{data.online ? 'Money you have' : 'Last money counted'}</span>
+              <strong>{money(wallet.individual + wallet.group)}</strong>
             </div>
             {!data.online && (
-              <div style={{ marginTop: 12 }}>
+              <div style={{ marginBottom: 14 }}>
                 <Notice tone="warning" icon={WifiOff} title="No internet">
-                  This is the last confirmed balance. A payment cannot be confirmed until there is internet.
+                  This is the last confirmed amount. A payment waits until there is internet.
                 </Notice>
               </div>
             )}
-            <p className="hint" style={{ marginTop: 10 }}>These are sample amounts for this demo. No real money moves.</p>
-            <div className="actions">
-              <Primary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'save' }); go('walletAmount') }}>Save money</Primary>
-              <Secondary onClick={() => go('walletHistory')}>See wallet history</Secondary>
+            <div className="product-pots">
+              <button type="button" className="product-pot" onClick={() => go('walletIndividual')}>
+                <span>Money I keep</span>
+                <strong>{money(wallet.individual)}</strong>
+              </button>
+              <button type="button" className="product-pot" onClick={() => go('walletGroup')}>
+                <span>Group money</span>
+                <strong>{money(wallet.group)}</strong>
+              </button>
+            </div>
+            <div className="product-actions-row">
+              <Primary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'save' }); go('walletAmount') }}>Put money in</Primary>
+              <Secondary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: 'individual', walletAction: 'withdraw' }); go('walletAmount') }}>Take money out</Secondary>
+            </div>
+            <h2 className="section-title">Latest</h2>
+            <div className="stack">
+              {wallet.history.slice(0, 3).map((item) => (
+                <div className="record" key={item.id}>
+                  <span className="choice-icon"><Coins size={26} aria-hidden="true" /></span>
+                  <span className="record-body">
+                    <span className="record-title">{walletTitle(item.title)}</span>
+                    <span className="record-meta">{formatDate(item.date)}</span>
+                  </span>
+                  <span className="record-amount">{money(item.amount)}</span>
+                </div>
+              ))}
             </div>
             <div className="stack" style={{ marginTop: 14 }}>
-              <Choice icon={Coins} title="My savings" subtitle={`Your savings: ${money(wallet.individual)}`} onClick={() => go('walletIndividual')} />
-              <Choice icon={Users} title="Group savings" subtitle={`Your share: ${money(wallet.group)}`} onClick={() => go('walletGroup')} />
-              <Choice icon={HandCoins} title="Group dues and welfare" subtitle={wallet.duesStatus === 'paid' ? 'Paid · GH₵20' : 'GH₵20 due on 31 Dec 2026'} onClick={() => go('walletDues')} />
-              <Choice icon={Receipt} title="Loans" subtitle={wallet.loanRequest ? 'Your loan request is waiting' : 'See your loan and payments'} onClick={() => go('walletLoans')} />
+              <Choice icon={HandCoins} title="Group dues" subtitle={wallet.duesStatus === 'paid' ? 'Paid' : wallet.duesStatus === 'waiting' ? 'Waiting for internet' : 'GH₵20 due on 31 Dec'} onClick={() => go('walletDues')} />
+              <Choice icon={Receipt} title="See what happened" onClick={() => go('walletHistory')} />
+              <Choice icon={Coins} title="Money I want to keep" subtitle={money(wallet.goal)} onClick={() => { setDraft({ ...draft, walletAmount: String(wallet.goal), walletAction: 'goal' }); go('walletGoal') }} />
             </div>
           </Flow>
         )
@@ -2423,30 +2568,30 @@ export default function App() {
         const history = wallet.history.filter((item) => item.kind === (group ? 'group' : 'individual'))
         const goalPart = Math.min(100, (wallet.individual / wallet.goal) * 100)
         return (
-          <Flow title={group ? 'Group savings' : 'My savings'} onBack={back} listening={listening} onListen={listen} listenText={`${group ? 'Group savings. Your share is' : 'My savings. Your savings are'} ${money(balance)}.`}>
-            <h1 className="question">{group ? 'Group savings' : 'My savings'}</h1>
+          <Flow title={group ? 'Group money' : 'Money I keep'} onBack={back} listening={listening} onListen={listen} listenText={`${group ? 'Group money. Your share is' : 'Money I keep. You have'} ${money(balance)}.`}>
+            <h1 className="question">{group ? 'Group money' : 'Money I keep'}</h1>
             <div className="summary-box figure">
-              <span>{group ? 'Your share of group savings' : 'Your confirmed savings'}</span>
+              <span>{group ? 'Your share of group money' : 'Money you keep'}</span>
               <strong className="wallet-amount">{money(balance)}</strong>
-              {group && <span>{data.membership === 'member' ? 'Afram Plains Farmers Group.' : 'Sample group savings.'} Other members’ personal balances are not shown.</span>}
+              {group && <span>{data.membership === 'member' ? 'Afram Plains Farmers Group.' : 'Group money stays private.'}</span>}
             </div>
             {!group && (
               <div className="card" style={{ marginTop: 14 }}>
-                <strong>Your savings goal: {money(wallet.goal)}</strong>
+                <strong>Money I want to keep: {money(wallet.goal)}</strong>
                 <div className="progress-track"><div className="progress-fill" style={{ width: `${goalPart}%` }} /></div>
-                <p className="hint">{money(wallet.individual)} of {money(wallet.goal)} saved. This goal is your choice.</p>
-                <Secondary onClick={() => { setDraft({ ...draft, walletAmount: String(wallet.goal), walletAction: 'goal' }); go('walletGoal') }}>Change my savings goal</Secondary>
+                <p className="hint">{money(wallet.individual)} of {money(wallet.goal)} kept.</p>
+                <Secondary onClick={() => { setDraft({ ...draft, walletAmount: String(wallet.goal), walletAction: 'goal' }); go('walletGoal') }}>Change this amount</Secondary>
               </div>
             )}
-            <h2 className="section-title">History</h2>
+            <h2 className="section-title">What happened</h2>
             <div className="stack">
               {history.map((item) => (
                 <div className="record" key={item.id}>
                   <span className="choice-icon"><Coins size={26} aria-hidden="true" /></span>
                   <span className="record-body">
-                    <span className="record-title">{item.title}</span>
+                    <span className="record-title">{walletTitle(item.title)}</span>
                     <span className="record-meta">{formatDate(item.date)}</span>
-                    <span className={`tag ${item.status === 'Confirmed' ? 'saved' : 'wait'}`} style={{ marginTop: 6 }}>{item.status}</span>
+                    <span className={`tag ${item.status === 'Confirmed' ? 'saved' : 'wait'}`} style={{ marginTop: 6 }}>{walletStatus(item.status)}</span>
                   </span>
                   <span className="record-amount">{money(item.amount)}</span>
                 </div>
@@ -2454,7 +2599,7 @@ export default function App() {
             </div>
             <div className="actions">
               <Primary onClick={() => { setDraft({ ...draft, walletAmount: '', walletTarget: group ? 'group' : 'individual', walletAction: 'save' }); go('walletAmount') }}>
-                {group ? 'Add to group savings' : 'Add to my savings'}
+                {group ? 'Add to group money' : 'Put money in'}
               </Primary>
             </div>
           </Flow>
@@ -2463,9 +2608,9 @@ export default function App() {
 
       case 'walletGoal':
         return (
-          <Flow title="Savings goal" onBack={back} listening={listening} onListen={listen} listenText="Choose the amount you want to save. This goal is optional.">
-            <h1 className="question">How much do you want to save?</h1>
-            <p className="lead">This goal is optional. You can change it later.</p>
+          <Flow title="Money I want to keep" onBack={back} listening={listening} onListen={listen} listenText="Choose the amount of money you want to keep. You can change it later.">
+            <h1 className="question">How much money do you want to keep?</h1>
+            <p className="lead">You can change this later.</p>
             <div className="amount-display">{money(draft.walletAmount || 0)}</div>
             <Keypad
               onKey={(key) => setDraft({ ...draft, walletAmount: `${draft.walletAmount || ''}${key}`.replace(/^0+(?=\d)/, '').slice(0, 8) })}
@@ -2475,11 +2620,11 @@ export default function App() {
             <div className="actions">
               <Primary onClick={() => {
                 if (Number(draft.walletAmount || 0) <= 0) {
-                  setError('Enter the amount you want to save.')
+                  setError('Enter the amount you want to keep.')
                   return
                 }
                 update({ wallet: { ...walletState(data), goal: Number(draft.walletAmount) } })
-                setToast('Your savings goal is saved.')
+                setToast('The amount you want to keep is saved.')
                 back()
               }}>Save my goal</Primary>
             </div>
@@ -2489,8 +2634,8 @@ export default function App() {
       case 'walletDues': {
         const wallet = walletState(data)
         return (
-          <Flow title="Group dues and welfare" onBack={back} listening={listening} onListen={listen} listenText={`Group dues and welfare. The amount is 20 Ghana cedis, due on 31 December 2026. Status: ${wallet.duesStatus === 'paid' ? 'paid' : 'not paid yet'}.`}>
-            <h1 className="question">Group dues and welfare</h1>
+          <Flow title="Group dues" onBack={back} listening={listening} onListen={listen} listenText={`Group dues. The amount is 20 Ghana cedis, due on 31 December 2026. Status: ${wallet.duesStatus === 'paid' ? 'paid' : 'not paid yet'}.`}>
+            <h1 className="question">Group dues</h1>
             <ul className="review-list">
               <li><span>Payment</span><strong>Group dues</strong></li>
               <li><span>Group</span><strong>Afram Plains Farmers Group</strong></li>
@@ -2498,11 +2643,7 @@ export default function App() {
               <li><span>Due date</span><strong>31 Dec 2026</strong></li>
               <li><span>Status</span><strong>{wallet.duesStatus === 'paid' ? 'Paid' : wallet.duesStatus === 'waiting' ? 'Waiting for internet' : 'Not paid yet'}</strong></li>
             </ul>
-            <div style={{ marginTop: 14 }}>
-              <Notice icon={ShieldCheck} title="You choose whether to pay">
-                Nothing is paid automatically unless you agree to it.
-              </Notice>
-            </div>
+            <p className="product-note">You choose whether to pay.</p>
             <div className="actions">
               {wallet.duesStatus === 'paid' ? (
                 <Primary onClick={() => { update({ wallet: { ...wallet, receipt: { title: 'Group dues', amount: 20, recipient: 'Afram Plains Farmers Group', fee: 0, status: 'Confirmed', reference: 'DUE-1024' } } }); go('walletReceipt') }}>See receipt</Primary>
@@ -2590,9 +2731,9 @@ export default function App() {
 
       case 'walletAmount':
         return (
-          <Flow title="Save money" onBack={back} listening={listening} onListen={listen} listenText={`How much do you want to add to ${draft.walletTarget === 'group' ? 'group savings' : 'your own savings'}?`}>
-            <h1 className="question">How much do you want to save?</h1>
-            <p className="lead">This will go to {draft.walletTarget === 'group' ? 'your group savings' : 'your own savings'}.</p>
+          <Flow title={draft.walletAction === 'withdraw' ? 'Take money out' : 'Put money in'} onBack={back} listening={listening} onListen={listen} listenText={draft.walletAction === 'withdraw' ? 'How much do you want to take out?' : `How much do you want to put in ${draft.walletTarget === 'group' ? 'group money' : 'the money you keep'}?`}>
+            <h1 className="question">{draft.walletAction === 'withdraw' ? 'How much do you want to take out?' : 'How much do you want to put in?'}</h1>
+            <p className="lead">{draft.walletAction === 'withdraw' ? 'This comes from the money you keep.' : `This will go to ${draft.walletTarget === 'group' ? 'group money' : 'the money you keep'}.`}</p>
             <div className="amount-display">{money(draft.walletAmount || 0)}</div>
             <Keypad
               decimal
@@ -2608,8 +2749,13 @@ export default function App() {
             {error && <ErrorBox text={error} />}
             <div className="actions">
               <Primary onClick={() => {
-                if (Number(draft.walletAmount || 0) <= 0) {
-                  setError('Enter the amount you want to save.')
+                const amount = Number(draft.walletAmount || 0)
+                if (amount <= 0) {
+                  setError(draft.walletAction === 'withdraw' ? 'Enter the amount you want to take out.' : 'Enter the amount you want to put in.')
+                  return
+                }
+                if (draft.walletAction === 'withdraw' && amount > walletState(data).individual) {
+                  setError('That is more than the money you keep. Enter a smaller amount.')
                   return
                 }
                 go('walletReview')
@@ -2620,7 +2766,7 @@ export default function App() {
 
       case 'walletReview': {
         const action = draft.walletAction
-        const recipient = action === 'dues' ? 'Afram Plains Farmers Group, dues' : action === 'repay' ? 'The lender, loan payment' : draft.walletTarget === 'group' ? 'Your group savings' : 'Your own savings'
+        const recipient = action === 'dues' ? 'Afram Plains Farmers Group, dues' : action === 'repay' ? 'The lender, loan payment' : action === 'withdraw' ? 'Money taken out' : draft.walletTarget === 'group' ? 'Group money' : 'Money I keep'
         return (
           <Flow title="Check payment" onBack={back} listening={listening} onListen={listen} listenText={`Please check this payment. Amount ${money(draft.walletAmount)}. Recipient ${recipient}. Fee zero.`}>
             <h1 className="question">Is this payment correct?</h1>
@@ -2648,8 +2794,8 @@ export default function App() {
                     wallet: {
                       ...wallet,
                       duesStatus: action === 'dues' ? 'waiting' : wallet.duesStatus,
-                      history: [{ id: reference, title: recipient, amount, date: todayISO(), status: 'Waiting for internet', kind: action === 'repay' ? 'loan' : action === 'dues' ? 'dues' : draft.walletTarget }, ...wallet.history],
-                      receipt: { title: action === 'dues' ? 'Group dues' : action === 'repay' ? 'Loan repayment' : 'Savings', amount, recipient, fee: 0, status: 'Waiting for internet', reference },
+                      history: [{ id: reference, title: recipient, amount, date: todayISO(), status: 'Waiting for internet', kind: action === 'repay' ? 'loan' : action === 'dues' ? 'dues' : action === 'withdraw' ? 'individual' : draft.walletTarget }, ...wallet.history],
+                      receipt: { title: action === 'dues' ? 'Group dues' : action === 'repay' ? 'Loan payment' : action === 'withdraw' ? 'Money taken out' : 'Money put in', amount, recipient, fee: 0, status: 'Waiting for internet', reference },
                     },
                   })
                   go('walletReceipt')
@@ -2658,14 +2804,14 @@ export default function App() {
                 update({
                   wallet: {
                     ...wallet,
-                    individual: action === 'save' && draft.walletTarget !== 'group' ? wallet.individual + amount : wallet.individual,
+                    individual: action === 'save' && draft.walletTarget !== 'group' ? wallet.individual + amount : action === 'withdraw' ? Math.max(0, wallet.individual - amount) : wallet.individual,
                     group: action === 'save' && draft.walletTarget === 'group' ? wallet.group + amount : wallet.group,
                     duesStatus: action === 'dues' ? 'paid' : wallet.duesStatus,
                     loanRemaining: action === 'repay' ? Math.max(0, (wallet.loanRemaining ?? 450) - amount) : (wallet.loanRemaining ?? 450),
                     repaidNext: action === 'repay' ? true : wallet.repaidNext,
                     checkedAt: 'Just now',
-                    history: [{ id: reference, title: action === 'dues' ? 'Group dues paid' : action === 'repay' ? 'Loan payment' : draft.walletTarget === 'group' ? 'Added to group savings' : 'Added to my savings', amount, date: todayISO(), status: 'Confirmed', kind: action === 'repay' ? 'loan' : action === 'dues' ? 'dues' : draft.walletTarget }, ...wallet.history],
-                    receipt: { title: action === 'dues' ? 'Group dues' : action === 'repay' ? 'Loan payment' : 'Savings', amount, recipient, fee: 0, status: 'Confirmed', reference },
+                    history: [{ id: reference, title: action === 'dues' ? 'Group dues paid' : action === 'repay' ? 'Loan payment' : action === 'withdraw' ? 'Money taken out' : draft.walletTarget === 'group' ? 'Group money put in' : 'Money put in', amount, date: todayISO(), status: 'Confirmed', kind: action === 'repay' ? 'loan' : action === 'dues' ? 'dues' : action === 'withdraw' ? 'individual' : draft.walletTarget }, ...wallet.history],
+                    receipt: { title: action === 'dues' ? 'Group dues' : action === 'repay' ? 'Loan payment' : action === 'withdraw' ? 'Money taken out' : 'Money put in', amount, recipient, fee: 0, status: 'Confirmed', reference },
                   },
                 })
                 go('walletReceipt')
@@ -2711,16 +2857,16 @@ export default function App() {
       case 'walletHistory': {
         const wallet = walletState(data)
         return (
-          <Flow title="Wallet history" onBack={back} listening={listening} onListen={listen} listenText="Wallet history. Each payment shows whether it is confirmed or waiting.">
-            <h1 className="question">Wallet history</h1>
+          <Flow title="What happened" onBack={back} listening={listening} onListen={listen} listenText="What happened with your money. Each line shows whether it is done or waiting.">
+            <h1 className="question">What happened</h1>
             <div className="stack">
               {wallet.history.map((item) => (
                 <div className="record" key={item.id}>
                   <span className="choice-icon"><Receipt size={26} aria-hidden="true" /></span>
                   <span className="record-body">
-                    <span className="record-title">{item.title}</span>
+                    <span className="record-title">{walletTitle(item.title)}</span>
                     <span className="record-meta">{formatDate(item.date)}</span>
-                    <span className={`tag ${item.status === 'Confirmed' ? 'saved' : 'wait'}`} style={{ marginTop: 6 }}>{item.status}</span>
+                    <span className={`tag ${item.status === 'Confirmed' ? 'saved' : 'wait'}`} style={{ marginTop: 6 }}>{walletStatus(item.status)}</span>
                   </span>
                   <span className="record-amount">{money(item.amount)}</span>
                 </div>
@@ -2735,7 +2881,7 @@ export default function App() {
         const rows = SERVICES.filter((item) => filter === 'all' || item.filter === filter)
         const requests = data.serviceRequests || []
         return (
-          <Flow title="Loans and other help" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="Loans and other help. See loans, tractor help, supplies and insurance. Then ask if you want one.">
+          <Flow title="Loans and other help" onBack={back} listening={listening} onListen={listen} listenText="Loans and other help. See loans, tractor help, supplies and insurance. Then ask if you want one.">
             <h1 className="question">Loans and other help</h1>
             <p className="lead">See what you can ask for. Asking does not mean it is approved.</p>
             <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
@@ -2903,7 +3049,7 @@ export default function App() {
                 onClick={() => {
                   if ((data.serviceRequests || []).some((item) => item.type === draft.requestType)) {
                     setToast('You already sent this request.')
-                    resetTo('services')
+                    resetTo('requests')
                     return
                   }
                   const wallet = walletState(data)
@@ -2940,7 +3086,7 @@ export default function App() {
               <p className="lead">{data.online ? 'A partner can check it. Asking does not mean it is approved.' : 'There is no internet now. Your request stays on this phone and can be sent when internet is available.'}</p>
             </div>
             <div className="actions">
-              <Primary onClick={() => resetTo('services')}>See loans and other help</Primary>
+              <Primary onClick={() => resetTo('requests')}>See my requests</Primary>
               <Secondary onClick={() => resetTo('home')}>Go to home</Secondary>
             </div>
           </Flow>
@@ -2948,7 +3094,7 @@ export default function App() {
 
       case 'opportunities':
         return (
-          <Flow title="Ways to grow" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="Ways to grow. See loans and other help, ask for help, join a group, or learn. You choose.">
+          <Flow title="Ways to grow" onBack={back} listening={listening} onListen={listen} listenText="Ways to grow. See loans and other help, ask for help, join a group, or learn. You choose.">
             <h1 className="question">Ways to grow</h1>
             <p className="lead">Help you can look at. You choose what to open.</p>
             <div className="stack">
@@ -2968,19 +3114,48 @@ export default function App() {
 
       case 'stock':
         return (
-          <Flow title="What I have left" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="What I have left. This stock list is built from what you recorded.">
-            <h1 className="question">What I have left</h1>
-            <p className="lead">CAPTR builds this from what you bought, harvested, and sold. You do not need to list things first.</p>
+          <Flow title="Warehouse" onBack={back} listening={listening} onListen={listen} listenText="Warehouse. This is what you still have. It comes from what you bought, harvested, and sold.">
+            <h1 className="question">Warehouse</h1>
+            <div className="product-hero">
+              <span>What you still have</span>
+              <strong>{stockRows.filter((row) => !row.incomplete).length}</strong>
+              <span>{stockRows.some((row) => row.incomplete) ? 'Some stock still needs a count' : stockRows.filter((row) => !row.incomplete).length === 1 ? 'thing counted' : 'things counted'}</span>
+            </div>
+            <div className="actions" style={{ marginTop: 0 }}>
+              <Primary onClick={() => startActivity('purchase')}>I bought stock</Primary>
+              <Secondary onClick={() => startActivity('sale')}>I sold stock</Secondary>
+              {data.business === 'farmer' && <Secondary onClick={() => startActivity('harvested')}>I harvested</Secondary>}
+            </div>
             {stockRows.length === 0 ? (
-              <div className="card empty">No stock yet. Record a purchase, harvest, or sale to begin.</div>
+              <div className="card empty">Nothing here yet.</div>
             ) : (
               <div className="stack">
                 {stockRows.map((row) => (
-                  <div className={`summary-box${row.incomplete ? '' : ' figure'}`} key={row.item}>
-                    <span>{row.item}</span>
-                    <strong>{row.incomplete ? 'Not complete yet' : `${row.left} ${row.unit || ''}`.trim()}</strong>
-                    <span>{row.incomplete ? 'Sales are recorded, but what came in is missing.' : `In: ${row.inQty} · Sold: ${row.outQty}`}</span>
-                  </div>
+                  row.incomplete ? (
+                    <button
+                      type="button"
+                      className="summary-box stock-choice"
+                      key={row.item}
+                      onClick={() => {
+                        setDraft({ type: 'purchase', item: row.item, quantity: '', amount: '', unit: row.unit || 'bags', date: todayISO(), payment: 'paid', person: '', note: '' })
+                        go('quantity')
+                      }}
+                    >
+                      <div className="stock-left">
+                        <span>{row.item}</span>
+                        <strong>Add what came in</strong>
+                      </div>
+                      <span>Sold, but not counted yet</span>
+                    </button>
+                  ) : (
+                    <div className="summary-box" key={row.item}>
+                      <div className="stock-left">
+                        <span>{row.item}</span>
+                        <strong>{`${row.left} ${Number(row.left) === 1 && row.unit?.endsWith('s') ? row.unit.slice(0, -1) : row.unit || ''}`.trim()}</strong>
+                      </div>
+                      <span>Came in {row.inQty} · Sold {row.outQty}</span>
+                    </div>
+                  )
                 ))}
               </div>
             )}
@@ -2989,7 +3164,7 @@ export default function App() {
 
       case 'receipts':
         return (
-          <Flow title="Receipts" onBack={back} onMenu={() => setMenuOpen(true)} rooted={stack.length <= 1} listening={listening} onListen={listen} listenText="Receipts. Open a sale to see, send, or print its receipt.">
+          <Flow title="Receipts" onBack={back} listening={listening} onListen={listen} listenText="Receipts. Open a sale to see, send, or print its receipt.">
             <h1 className="question">Receipts</h1>
             <p className="lead">Tap a sale to see, send, or print the receipt.</p>
             {data.records.filter((record) => record.type === 'sale').length === 0 ? (
@@ -3062,9 +3237,9 @@ export default function App() {
 
       case 'learning':
         return (
-          <Flow title="Learning" onBack={back} listening={listening} onListen={listen} listenText="Learning. Short lessons about keeping records.">
-            <h1 className="question">Learning</h1>
-            <p className="lead">Short lessons. You can repeat any lesson.</p>
+          <Flow title="Skill Acquisition" onBack={back} listening={listening} onListen={listen} listenText="Skill Acquisition. Open a short lesson. You can listen, then try it.">
+            <h1 className="question">Skill Acquisition</h1>
+            <p className="lead">{(data.lessonsDone || []).length} of 3 finished.</p>
             <div className="stack">
               {[
                 ['l1', 'How to record a sale', 'Three short steps'],
@@ -3075,7 +3250,7 @@ export default function App() {
                   key={id}
                   icon={data.lessonsDone.includes(id) ? CheckCircle2 : BookOpen}
                   title={title}
-                  subtitle={data.lessonsDone.includes(id) ? `Finished · ${subtitle}` : subtitle}
+                  subtitle={data.lessonsDone.includes(id) ? `Finished · ${subtitle}` : `Listen · ${subtitle}`}
                   onClick={() => { setDraft({ ...draft, lesson: id, lessonTitle: title }); go('lesson') }}
                 />
               ))}
@@ -3091,7 +3266,7 @@ export default function App() {
             <h2 className="section-title">Check what you learned</h2>
             <p className="lead">{draft.lesson === 'l2' ? 'Can you mark a sale as paid later?' : draft.lesson === 'l3' ? 'Is joining a group your choice?' : 'Where do you start to record a sale?'}</p>
             <div className="stack">
-              {(draft.lesson === 'l2' ? ['Yes, open the record and tap Mark as paid', 'No, it cannot be changed'] : draft.lesson === 'l3' ? ['Yes, joining is my choice', 'No, everyone must join'] : ['Tap the list button, then choose I sold something', 'I must send a message first']).map((answer, index) => (
+              {(draft.lesson === 'l2' ? ['Yes, open the record and tap Mark as paid', 'No, it cannot be changed'] : draft.lesson === 'l3' ? ['Yes, joining is my choice', 'No, everyone must join'] : ['Tap Choose what happened, then I sold something', 'I must send a message first']).map((answer, index) => (
                 <Choice
                   key={answer}
                   title={answer}
@@ -3225,7 +3400,7 @@ export default function App() {
 
       case 'settings':
         return (
-          <Flow title="Settings" onBack={back} listening={listening} onListen={listen} listenText="Settings. You can change light or dark mode, make the text bigger, change your PIN, or log out.">
+            <Flow title="Settings" onBack={back} listening={listening} onListen={listen} listenText="Settings. You can make the text bigger, change your PIN, or log out. To change light or dark mode, tap the sun or moon at the top.">
             <h1 className="question">Settings</h1>
             <div className="stack">
               <Choice icon={data.lightMode ? Moon : Sun} title={data.lightMode ? 'Use dark mode' : 'Use light mode'} subtitle={data.lightMode ? 'Black background and white text' : 'White background and black text'} onClick={() => { update({ lightMode: !data.lightMode }); setToast(data.lightMode ? 'Dark mode is on.' : 'Light mode is on.') }} />
@@ -3887,6 +4062,168 @@ export default function App() {
           </Flow>
         )
 
+      case 'requests':
+        return (
+          <Flow title="Requests" onBack={back} listening={listening} onListen={listen} listenText="Requests. Choose what you need. A partner decides. Asking does not mean it is approved.">
+            <h1 className="question">Requests</h1>
+            <p className="product-note">Asking is not approval. A partner decides.</p>
+            <div className="stack">
+              {REQUEST_TYPES.map((item) => (
+                <Choice
+                  key={item.id}
+                  icon={item.icon}
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  onClick={() => {
+                    setDraft({ ...draft, requestType: item.id, serviceId: item.id, walletAmount: '' })
+                    go(item.id === 'loan' ? 'serviceLoanAmount' : 'serviceRequestConfirm')
+                  }}
+                />
+              ))}
+            </div>
+            <h2 className="section-title">What you asked for</h2>
+            <div className="stack">
+              {(data.serviceRequests || []).length === 0 && <div className="card empty">You have not asked for anything yet.</div>}
+              {(data.serviceRequests || []).map((item) => (
+                <div className="summary-box" key={item.id}>
+                  <span>{item.title}</span>
+                  <strong>{item.status}</strong>
+                  <span>{formatDate(item.date)}{item.amount ? ` · ${money(item.amount)}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          </Flow>
+        )
+
+      case 'credit': {
+        const wallet = walletState(data)
+        const left = wallet.loanRemaining ?? 450
+        const paid = Math.max(0, 600 - left)
+        const days = [
+          ['5 Dec 2026', true],
+          ['20 Dec 2026', true],
+          ['27 Dec 2026', true],
+          ['5 Jan 2027', Boolean(wallet.repaidNext) || left === 0],
+        ]
+        return (
+          <Flow title="Credit" onBack={back} listening={listening} onListen={listen} listenText={`Credit. You still have ${money(left)} to pay. You have paid ${money(paid)}. ${left === 0 ? 'This loan is paid.' : `Next payment ${money(50)} on 5 January 2027.`} The lender decides.`}>
+            <h1 className="question">Credit</h1>
+            <div className="product-hero">
+              <span>Still to pay</span>
+              <strong>{money(left)}</strong>
+              <span>{left === 0 ? 'Paid.' : `Next: ${money(50)} on 5 Jan 2027`}</span>
+            </div>
+            <div className="product-pots">
+              <div className="product-pot">
+                <span>Borrowed</span>
+                <strong>{money(600)}</strong>
+              </div>
+              <div className="product-pot">
+                <span>Paid</span>
+                <strong>{money(paid)}</strong>
+              </div>
+            </div>
+            {left > 0 && !wallet.repaidNext && (
+              <div className="actions" style={{ marginTop: 0 }}>
+                <Primary onClick={() => { setDraft({ ...draft, walletAmount: '50', walletTarget: 'loan', walletAction: 'repay' }); go('walletReview') }}>Pay {money(50)}</Primary>
+              </div>
+            )}
+            <h2 className="section-title">Payment days</h2>
+            <ul className="review-list">
+              {days.map(([day, done]) => (
+                <li key={day}><span>{day} · {money(50)}</span><strong>{done ? 'Paid' : 'Coming up'}</strong></li>
+              ))}
+            </ul>
+            <p className="product-note">The lender decides. Asking is not approval.</p>
+            <div className="actions">
+              <Secondary onClick={() => go('walletLoanRequest')}>{wallet.loanRequest ? `Request waiting · ${money(wallet.loanRequest)}` : 'Ask about credit'}</Secondary>
+            </div>
+          </Flow>
+        )
+      }
+
+      case 'connect':
+        return (
+          <Flow title="Connect" onBack={back} listening={listening} onListen={listen} listenText="Connect. Choose who you want to reach. You can ask someone to call you.">
+            <h1 className="question">Connect</h1>
+            <div className="stack">
+              <Choice icon={Users} title="My field officer" subtitle="Ask for a call" onClick={() => { setDraft({ helpTopic: 'A call from my field officer' }); go('helpCall') }} />
+              <Choice icon={Handshake} title="My group leader" subtitle="A problem with the group" onClick={() => { setDraft({ helpTopic: 'A problem with my group' }); go('helpCall') }} />
+              <Choice icon={Phone} title="LbH" subtitle="Help with CAPTR or my phone" onClick={() => go('help')} />
+              <Choice icon={Users} title="My cooperative" subtitle="Open my group" onClick={() => go('group')} />
+            </div>
+          </Flow>
+        )
+
+      case 'surveys': {
+        const questions = [
+          ['What do you sell most?', ['Maize', 'Cassava', 'Yam', 'Something else']],
+          ['Who buys from you?', ['People near me', 'A trader', 'A company', 'Someone else']],
+          ['How many days did you work this week?', ['1 or 2 days', '3 or 4 days', '5 to 7 days']],
+          ['Do you need supplies?', ['Yes', 'No']],
+          ['Do you want a field visit?', ['Yes', 'No']],
+        ]
+        const step = Math.min(Number(draft.surveyStep || 0), questions.length - 1)
+        const answers = draft.surveyAnswers || []
+        return (
+          <Flow title="Surveys" onBack={back} listening={listening} onListen={listen} listenText={data.surveyDone ? 'Survey finished. Your answers are saved on this phone.' : `Surveys. Question ${step + 1} of 5. ${questions[step][0]}`}>
+            <h1 className="question">Surveys</h1>
+            {data.surveyDone ? (
+              <>
+                <Notice icon={CheckCircle2} title="Survey finished">Thank you. Your answers are saved on this phone.</Notice>
+                <div className="stack" style={{ marginTop: 14 }}>
+                  {(data.surveyAnswers || answers).map((answer, index) => (
+                    <div className="summary-box" key={questions[index][0]}>
+                      <span>{questions[index][0]}</span>
+                      <strong>{answer}</strong>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="step">Question {step + 1} of 5</span>
+                <h2 className="question" style={{ fontSize: 26 }}>{questions[step][0]}</h2>
+                <div className="stack" style={{ marginTop: 14 }}>
+                  {questions[step][1].map((answer) => (
+                    <Choice
+                      key={answer}
+                      title={answer}
+                      selected={answers[step] === answer}
+                      onClick={() => {
+                        const nextAnswers = [...answers]
+                        nextAnswers[step] = answer
+                        if (step < questions.length - 1) {
+                          setDraft({ ...draft, surveyAnswers: nextAnswers, surveyStep: step + 1 })
+                          return
+                        }
+                        setDraft({ ...draft, surveyAnswers: nextAnswers, surveyStep: step })
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="actions">
+                  {step === questions.length - 1 && (
+                    <Primary
+                      disabled={!answers[step]}
+                      onClick={() => {
+                        if (!answers[step]) return
+                        update({ surveyDone: true, surveyAnswers: answers })
+                        setDraft({})
+                        setToast('Survey saved.')
+                      }}
+                    >
+                      Save my answers
+                    </Primary>
+                  )}
+                  {step > 0 && <Secondary onClick={() => setDraft({ ...draft, surveyStep: step - 1 })}>Previous question</Secondary>}
+                </div>
+              </>
+            )}
+          </Flow>
+        )
+      }
+
       default:
         return (
           <Flow title="CAPTR" onBack={() => resetTo('home')} listening={listening} onListen={listen}>
@@ -3913,7 +4250,7 @@ export default function App() {
   }
 
   const signedInArea = view !== 'owner' || sessionOpen
-  const showSidebar = signedInArea && !['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(screen)
+  const showSidebar = signedInArea && view !== 'owner' && !['welcome', 'phone', 'unlockPhone', 'otp', 'pinCreate', 'pinConfirm', 'unlock', 'forgot', 'ready'].includes(screen)
 
   const sidebarLinks = view === 'leader'
     ? [
@@ -3945,6 +4282,7 @@ export default function App() {
         ]
 
   return (
+    <ThemeToggleContext.Provider value={{ light: Boolean(data.lightMode), toggle: () => update((current) => ({ lightMode: !current.lightMode })) }}>
     <div className={`app-shell${showSidebar ? ' with-sidebar' : ''}${isWelcome ? ' welcome-shell' : ''}`}>
       {showSidebar && (
         <aside className={`app-sidebar${menuOpen ? ' open' : ''}`} aria-label="CAPTR menu">
@@ -4019,14 +4357,6 @@ export default function App() {
         {isWelcome && (
           <TopBar title="" listening={listening} onListen={() => listen()} />
         )}
-        {!hideTop && screen === 'home' && view === 'owner' && (
-          <TopBar
-            title={topTitle}
-            onMenu={() => setMenuOpen(true)}
-            onListen={() => listen()}
-            listening={listening}
-          />
-        )}
         {!hideTop && ['leaderHome', 'officerHome', 'adminHome'].includes(screen) && (
           <TopBar
             title={screen === 'leaderHome' ? 'My group' : screen === 'officerHome' ? 'Field officer' : 'CAPTR administration'}
@@ -4037,24 +4367,25 @@ export default function App() {
         )}
         {renderScreen()}
         {showNav && (
-          <nav className="bottom-nav" aria-label="Main">
+          <nav className="bottom-nav farmer-nav" aria-label="Main">
             <button type="button" className="nav-item" aria-current={navTarget === 'home' ? 'page' : undefined} onClick={() => resetTo('home')}>
               <Home aria-hidden="true" />
-              Chat
+              Home
             </button>
-            <button type="button" className="nav-item" aria-current={navTarget === 'wallet' ? 'page' : undefined} onClick={() => resetTo('wallet')}>
-              <Wallet aria-hidden="true" />
-              Wallet
+            <button type="button" className="nav-item" aria-current={navTarget === 'activities' ? 'page' : undefined} onClick={() => resetTo('activities')}>
+              <CalendarDays aria-hidden="true" />
+              Activities
             </button>
-            <button type="button" className="nav-item" aria-current={navTarget === 'opportunities' ? 'page' : undefined} onClick={() => resetTo('opportunities')}>
-              <HandCoins aria-hidden="true" />
-              Ways to grow
+            <button type="button" className="nav-item" aria-current={navTarget === 'products' ? 'page' : undefined} onClick={() => resetTo('products')}>
+              <Grid2X2 aria-hidden="true" />
+              Products
             </button>
           </nav>
         )}
         {toast && <div className="toast" role="status">{toast}</div>}
       </main>
     </div>
+    </ThemeToggleContext.Provider>
   )
 }
 
@@ -4087,7 +4418,7 @@ function greeting() {
 function lessonText(id) {
   if (id === 'l2') return 'When a buyer will pay later, choose “No, they still owe me” and write the buyer’s name. Later, open the record and tap “Mark as paid” when they pay.'
   if (id === 'l3') return 'A group is people who work together. Members can learn together, plan together, and buy or sell together. Joining is your choice.'
-  return 'To record a sale, tap the list button next to the writing box. Choose “I sold something”. Choose what you sold, enter how many, and enter the amount. Then tap Save record.'
+  return 'To record a sale, tap Choose what happened. Choose “I sold something”. Choose what you sold, enter how many, and enter the amount. Then tap Save record.'
 }
 
 function ErrorBox({ text }) {
@@ -4157,13 +4488,15 @@ function RecordRow({ record, onClick }) {
         <span className="record-title">{record.title}</span>
         <span className="record-meta">
           {formatDate(record.date)}
-          {record.quantity ? ` · ${record.quantity} ${record.unit}` : ''}
+          {record.quantity ? ` · ${record.quantity} ${Number(record.quantity) === 1 && record.unit?.endsWith('s') ? record.unit.slice(0, -1) : record.unit}` : ''}
         </span>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-          <span className={`tag ${record.sharing === 'shared' ? 'saved' : 'private'}`}>
-            {record.sharing === 'shared' ? <CheckCircle2 size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
-            {record.sharing === 'shared' ? 'Sharing allowed' : 'Private'}
-          </span>
+          {record.sharing === 'shared' && (
+            <span className="tag saved">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              Sharing allowed
+            </span>
+          )}
           {record.payment === 'owed' && <span className="tag owed"><HandCoins size={14} aria-hidden="true" /> Still owes me</span>}
         </span>
       </span>
@@ -4243,16 +4576,16 @@ function MemberGroup({ data, update, go }) {
         </div>
       </div>
       <div className="grid-2" style={{ marginTop: 14 }}>
-        <button type="button" className="tile" onClick={() => go('wallet')}><Wallet size={30} aria-hidden="true" />Group payments<small>Dues and contributions</small></button>
-        <button type="button" className="tile" onClick={() => go('learning')}><GraduationCap size={30} aria-hidden="true" />Group training<small>Short lessons</small></button>
-        <button type="button" className="tile" onClick={() => go('help')}><CircleHelp size={30} aria-hidden="true" />Ask for help<small>Contact your leader or LbH</small></button>
-        <button type="button" className="tile" onClick={() => go('opportunities')}><HandCoins size={30} aria-hidden="true" />Group opportunities<small>Support for the group</small></button>
+        <button type="button" className="tile" onClick={() => go('walletDues')}><Wallet size={30} aria-hidden="true" />Group dues<small>See what is due</small></button>
+        <button type="button" className="tile" onClick={() => go('walletGroup')}><Coins size={30} aria-hidden="true" />Group money<small>Your share</small></button>
+        <button type="button" className="tile" onClick={() => go('help')}><CircleHelp size={30} aria-hidden="true" />Ask the leader<small>Contact your leader or LbH</small></button>
+        <button type="button" className="tile" onClick={() => go('learning')}><GraduationCap size={30} aria-hidden="true" />Group lessons<small>Short lessons</small></button>
         <button type="button" className="tile" onClick={() => go('groupNeeds')}><ClipboardList size={30} aria-hidden="true" />Share a group need<small>{data.groupNeedShared ? 'You shared a need' : 'Only what you choose'}</small></button>
         <button type="button" className="tile" onClick={() => go('invitePeer')}><UserPlus size={30} aria-hidden="true" />Invite someone<small>Share CAPTR with someone you trust</small></button>
       </div>
       <div style={{ marginTop: 14 }}>
         <Notice icon={Lock} title="Your records stay private">
-          The group leader does not automatically see your sales or spending.
+          The leader cannot open your sales.
         </Notice>
       </div>
     </>

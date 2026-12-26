@@ -1,4 +1,7 @@
-import { Check, ChevronLeft, Menu, Volume2, VolumeX } from 'lucide-react'
+import { createContext, useContext } from 'react'
+import { Check, ChevronLeft, Menu, Moon, Sun, User, Volume2, VolumeX } from 'lucide-react'
+
+export const ThemeToggleContext = createContext(null)
 
 export function IconButton({ label, onClick, children, showLabel = false }) {
   return (
@@ -24,9 +27,11 @@ export function BrandName({ light = false, compact = false }) {
   )
 }
 
-export function TopBar({ title, onBack, onListen, listening, right, onMenu }) {
-  const showMenu = Boolean(onMenu) && !onBack
-  const homeTitle = !title || title === 'CAPTR' || title === 'My group' || title === 'Field officer' || title === 'CAPTR administration'
+export function TopBar({ title, onBack, onListen, listening, right, onMenu, onProfile }) {
+  const theme = useContext(ThemeToggleContext)
+  const showMenu = Boolean(onMenu) && !onBack && !onProfile
+  const showProfile = Boolean(onProfile) && !onBack
+  const homeTitle = !title || title === 'CAPTR' || title === 'Home' || title === 'Activities' || title === 'Products' || title === 'My group' || title === 'Field officer' || title === 'CAPTR administration'
   const showBrand = Boolean(title) && !onBack && homeTitle
   return (
     <header className={`topbar${onBack ? ' topbar-flow' : ''}`}>
@@ -34,6 +39,11 @@ export function TopBar({ title, onBack, onListen, listening, right, onMenu }) {
         {showMenu && (
           <IconButton label="Menu" onClick={onMenu}>
             <Menu size={25} aria-hidden="true" />
+          </IconButton>
+        )}
+        {showProfile && (
+          <IconButton label="My profile" onClick={onProfile}>
+            <User size={24} aria-hidden="true" />
           </IconButton>
         )}
         {onBack && (
@@ -47,6 +57,11 @@ export function TopBar({ title, onBack, onListen, listening, right, onMenu }) {
       </div>
       <div className="topbar-end">
         {right}
+        {theme && (
+          <IconButton label={theme.light ? 'Use dark mode' : 'Use light mode'} onClick={theme.toggle}>
+            {theme.light ? <Moon size={24} aria-hidden="true" /> : <Sun size={24} aria-hidden="true" />}
+          </IconButton>
+        )}
         {onListen && (
           <IconButton label={listening ? 'Stop reading' : 'Listen'} onClick={onListen}>
             {listening ? <VolumeX size={24} aria-hidden="true" /> : <Volume2 size={24} aria-hidden="true" />}
